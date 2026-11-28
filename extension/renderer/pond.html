@@ -785,9 +785,11 @@ function pondSetup() {
     gl.bindVertexArray(null);
     const wind=.55, waves=new Float32Array(112), phases=new Float64Array(28), omega=new Float64Array(28);
     for (let i=0;i<28;i++) {
-      const lambda=.045*Math.pow(.32/.045,i/27)*(.8+Math.random()*.4), k=circle/lambda, angle=wind+(Math.random()-.5)*(i%3 ? 2.2 : 5.6);
+      /* Wavelengths of 9 to 64 cm set the size of the caustic cells on the floor. They're a little steeper than
+         a calm pond's so the longer waves still focus the light into crisp lines at this depth. */
+      const lambda=.09*Math.pow(.64/.09,i/27)*(.8+Math.random()*.4), k=circle/lambda, angle=wind+(Math.random()-.5)*(i%3 ? 2.2 : 5.6);
       omega[i]=Math.sqrt(9.81*k+7.3e-5*k**3);
-      waves.set([Math.cos(angle)*k,Math.sin(angle)*k,(.019+Math.random()*.016)/k*1000,0],i*4);
+      waves.set([Math.cos(angle)*k,Math.sin(angle)*k,1.6*(.019+Math.random()*.016)/k*1000,0],i*4);
       phases[i]=Math.random()*circle;
     }
     pondGL.waves={waves,phases,omega,live:new Float32Array(28),drift:[Math.cos(wind)*.06,Math.sin(wind)*.06],wind};
