@@ -5,6 +5,9 @@
 // The desktop icons window sits above the pond and takes the real clicks, so the extension
 // watches the pointer itself and forwards it to the renderer whenever it is over bare desktop.
 // It also pauses the pond whenever the desktop can't be seen.
+//
+// The pond's taskbar (taskbar.js) is the shell's own and takes the dock's place, so while it is on
+// the extension keeps the dock extension switched off.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -17,12 +20,15 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as QuickSettings from 'resource:///org/gnome/shell/ui/quickSettings.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {Taskbar} from './taskbar.js';
+
 const POINTER_INTERVAL_MS = 16;
 const COVER_INTERVAL_MS = 500;
 const STOP_GRACE_MS = 3000;
+const DOCKS = ['ubuntu-dock@ubuntu.com', 'dash-to-dock@micxgx.gmail.com'];
 const encoder = new TextEncoder();
 
-// The toggle switches the pond on and off; its menu holds the sky and the weather.
+// The toggle switches the pond on and off; its menu holds the sky, the weather and the taskbar.
 const PondToggle = GObject.registerClass(
 class PondToggle extends QuickSettings.QuickMenuToggle {
     _init(extension, settings) {
@@ -31,7 +37,8 @@ class PondToggle extends QuickSettings.QuickMenuToggle {
         this._settings = settings;
         settings.bind('enabled', this, 'checked', Gio.SettingsBindFlags.DEFAULT);
         this.menu.setHeader(gicon, 'Koi pond');
-        for (const [key, label] of [['follow-clock', 'Follow the time of day'], ['rain', 'Rain'], ['sound', 'Sound']]) {
+        for (const [key, label] of [['follow-clock', 'Follow the time of day'], ['rain', 'Rain'], ['sound', 'Sound'],
+            ['taskbar', 'Pond taskbar instead of the dock']]) {
             const item = new PopupMenu.PopupSwitchMenuItem(label, settings.get_boolean(key));
             item.connect('toggled', (_item, on) => settings.set_boolean(key, on));
             settings.connectObject(`changed::${key}`, () => item.setToggleState(settings.get_boolean(key)), this);
@@ -72,7 +79,12 @@ export default class KoiPondExtension extends Extension {
         this._indicator = new PondIndicator(this, this._settings);
         Main.panel.statusArea.quickSettings.addExternalIndicator(this._indicator);
 
-        this._settings.connectObject('changed::enabled', () => this._sync(), this);
+        this._settings.connectObject(
+            'changed::enabled', () => this._sync(),
+            'changed::taskbar', () => {
+                this._syncDock(true);
+                this._syncTaskbar();
+            }, this);
         Main.layoutManager.connectObject('monitors-changed', () => this._restart(), this);
         Main.overview.connectObject(
             'showing', () => this._updatePause(),
@@ -81,16 +93,27 @@ export default class KoiPondExtension extends Extension {
         global.display.connectObject('window-created', (_display, window) => this._onCreated(window), this);
         global.window_manager.connectObject('map', (_wm, actor) => this._onMap(actor), this);
         global.workspace_manager.connectObject('active-workspace-changed', () => this._updatePause(), this);
-        global.display.connectObject('workareas-changed', () => this._sendInsets(), this);
 
         this._failures = 0;
         if (Main.layoutManager._startingUp)
             Main.layoutManager.connectObject('startup-complete', () => this._sync(), this);
         else
             this._sync();
+        // Not from inside enable(): switching another extension off makes the shell restart every
+        // extension loaded after it, this one included.
+        this._dockId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._dockId = null;
+            this._syncDock(false);
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     disable() {
+        if (this._dockId)
+            GLib.Source.remove(this._dockId);
+        this._dockId = null;
+        this._taskbar?.destroy();
+        this._taskbar = null;
         this._stop();
         for (const object of [this._settings, Main.layoutManager, Main.overview, Main.sessionMode,
             global.display, global.window_manager, global.workspace_manager])
@@ -103,11 +126,39 @@ export default class KoiPondExtension extends Extension {
     _sync() {
         // The toggle stays out of the lock screen's quick settings; the pond keeps running, paused.
         this._indicator.toggle.visible = !Main.sessionMode.isLocked;
+        this._syncTaskbar();
         if (this._settings.get_boolean('enabled'))
             this._start();
         else
             this._stop();
         this._updatePause();
+    }
+
+    // The taskbar stays off the lock screen.
+    _syncTaskbar() {
+        const wanted = this._settings.get_boolean('taskbar') && !Main.sessionMode.isLocked;
+        if (wanted && !this._taskbar) {
+            this._taskbar = new Taskbar(this, this._settings, {feed: () => this._send({feed: true})});
+        } else if (!wanted && this._taskbar) {
+            this._taskbar.destroy();
+            this._taskbar = null;
+        }
+    }
+
+    // One bar along the bottom at a time. The dock goes while the taskbar is on, and comes back when
+    // the taskbar is switched off (`changed`), but is never forced on at startup: it may be off by choice.
+    _syncDock(changed) {
+        const manager = Main.extensionManager;
+        const wanted = this._settings.get_boolean('taskbar');
+        const off = global.settings.get_strv('disabled-extensions');
+        for (const uuid of DOCKS) {
+            if (!manager.lookup(uuid))
+                continue;
+            if (wanted && !off.includes(uuid))
+                manager.disableExtension(uuid);
+            else if (!wanted && changed && off.includes(uuid))
+                manager.enableExtension(uuid);
+        }
     }
 
     _restart() {
@@ -178,34 +229,12 @@ export default class KoiPondExtension extends Extension {
             if (line === 'ready') {
                 this._ready = true;
                 this._reveal();
-            } else if (line.startsWith('action ')) {
-                this._act(line.slice(7));
             } else {
                 console.log(`Koi pond: ${line}`);
             }
             next();
         });
         next();
-    }
-
-    // A button on the pond's taskbar that only the shell can answer.
-    _act(action) {
-        if (action === 'apps')
-            Main.overview.showApps();
-        else if (action === 'overview')
-            Main.overview.toggle();
-        else if (action === 'quick')
-            Main.panel.statusArea.quickSettings.menu.toggle();
-    }
-
-    // Tell the renderer how much of the monitor the top bar and the dock take, so the pond's taskbar
-    // sits clear of them.
-    _sendInsets() {
-        const m = this._monitor;
-        if (!this._window || !m)
-            return;
-        const area = Main.layoutManager.getWorkAreaForMonitor(m.index);
-        this._send({insets: [area.y - m.y, m.y + m.height - area.y - area.height]});
     }
 
     // Fade the pond in over the old wallpaper once both the window is placed and the water has drawn.
@@ -316,7 +345,6 @@ export default class KoiPondExtension extends Extension {
             return GLib.SOURCE_CONTINUE;
         });
         this._updatePause();
-        this._sendInsets();
         this._reveal();
     }
 

@@ -9,7 +9,12 @@
     <key name="follow-clock" type="b">
       <default>false</default>
       <summary>Follow the time of day</summary>
-      <description>Whether the pond's light follows the real clock, from dawn through night, instead of holding its morning.</description>
+      <description>Whether the pond's light follows the real clock, from dawn through night, instead of holding one hour.</description>
+    </key>
+    <key name="timelapse" type="b">
+      <default>false</default>
+      <summary>Timelapse</summary>
+      <description>Whether the pond runs through a whole day every two and a half minutes. It takes the place of following the clock.</description>
     </key>
     <key name="hour" type="d">
       <default>10.4</default>
@@ -25,6 +30,11 @@
       <default>false</default>
       <summary>Rain</summary>
       <description>Whether it is raining on the pond.</description>
+    </key>
+    <key name="taskbar" type="b">
+      <default>true</default>
+      <summary>Pond taskbar</summary>
+      <description>Whether the pond's taskbar is shown along the bottom of the screen in place of the dock.</description>
     </key>
   </schema>
 </schemalist>

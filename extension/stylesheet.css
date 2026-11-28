@@ -1,0 +1,103 @@
+/* The pond's taskbar (taskbar.js), after the .koi-bar rules of the pond's web page. */
+
+.koi-bar {
+    margin-bottom: 8px;
+    padding: 6px;
+    spacing: 8px;
+    border: 1px solid rgba(164, 232, 203, 0.64);
+    border-radius: 28px;
+    background-color: rgba(10, 51, 44, 0.9);
+    box-shadow: 0 7px 36px rgba(3, 27, 26, 0.64);
+    color: #ecfff7;
+}
+
+.koi-apps {
+    spacing: 8px;
+}
+
+.koi-task {
+    min-width: 40px;
+    min-height: 39px;
+    border: 1px solid rgba(178, 237, 212, 0.18);
+    border-radius: 21px;
+    background-color: rgba(37, 90, 75, 0.85);
+    color: #dff9ed;
+}
+
+.koi-task:hover,
+.koi-task:focus,
+.koi-task:active,
+.koi-task:checked {
+    background-color: #41785e;
+}
+
+.koi-tray {
+    padding: 0 10px;
+}
+
+.koi-tray-box {
+    spacing: 8px;
+}
+
+.koi-time {
+    font-size: 11.5px;
+    font-feature-settings: "tnum";
+}
+
+.koi-date {
+    font-size: 10px;
+    color: #a5c8b9;
+}
+
+/* The mark under an app that is running. */
+.koi-dot {
+    width: 14px;
+    height: 2px;
+    margin-bottom: 2px;
+    border-radius: 2px;
+    background-color: #a1edca;
+}
+
+.koi-tip {
+    padding: 5px 11px;
+    border: 1px solid rgba(164, 232, 203, 0.33);
+    border-radius: 14px;
+    background-color: rgba(10, 51, 44, 0.94);
+    color: #ecfff7;
+    font-size: 12px;
+}
+
+.koi-hour {
+    min-width: 3.6em;
+    text-align: right;
+    font-feature-settings: "tnum";
+}
+
+/* The Pond menu, in the bar's colours. */
+.koi-menu .popup-menu-content {
+    border: 1px solid rgba(164, 232, 203, 0.4);
+    border-radius: 18px;
+    background-color: rgba(10, 51, 44, 0.96);
+    color: #ecfff7;
+}
+
+.koi-menu .popup-menu-item:hover,
+.koi-menu .popup-menu-item:focus,
+.koi-menu .popup-menu-item:active {
+    background-color: rgba(161, 237, 202, 0.14);
+    color: #ecfff7;
+}
+
+.koi-menu .popup-separator-menu-item-separator {
+    background-color: rgba(165, 232, 206, 0.3);
+}
+
+.koi-menu .popup-separator-menu-item {
+    color: #a5c8b9;
+}
+
+.koi-menu .slider {
+    -barlevel-background-color: rgba(165, 232, 206, 0.25);
+    -barlevel-active-background-color: #a1edca;
+    color: #ecfff7;
+}

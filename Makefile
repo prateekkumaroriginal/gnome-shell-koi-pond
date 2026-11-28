@@ -6,16 +6,17 @@ NOTES ?= ../notes
 
 validate:
 	node --check extension/extension.js
+	node --check extension/taskbar.js
 	node --check extension/renderer/renderer.js
 	glib-compile-schemas --strict --dry-run extension/schemas
 
-# Rebuild the wallpaper page from the pond sources in the notes repo.
+# Rebuild the wallpaper page and the taskbar's glyphs from the pond sources in the notes repo.
 page:
-	python3 scripts/build-page.py $(NOTES)/fable-pond extension/renderer/pond.html
+	python3 scripts/build-page.py $(NOTES)/fable-pond extension/renderer/pond.html extension/icons
 
 pack: validate
 	mkdir -p dist
-	gnome-extensions pack --force --out-dir=dist --extra-source=icons --extra-source=renderer extension
+	gnome-extensions pack --force --out-dir=dist --extra-source=icons --extra-source=renderer --extra-source=taskbar.js extension
 	unzip -t $(ZIP)
 
 install: pack

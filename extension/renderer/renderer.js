@@ -6,11 +6,11 @@
 //                             button, middle the middle one (a middle click drops a pebble)
 //   {"leave":true}     pointer left the desktop
 //   {"pause":bool}     stop or resume rendering (desktop covered, overview, lock screen)
-//   {"insets":[top,bottom]}   how much of the monitor's top and bottom the panels and dock take
-// It prints "ready" on stdout once the water has drawn, and "action NAME" when a taskbar button asks
-// for something only the shell can do (the app grid, the overview, Quick Settings).
+//   {"feed":true}      scatter a pinch of food somewhere on the water
+// It prints "ready" on stdout once the water has drawn.
 // The renderer itself watches UPower and caps the pond at 30 fps on battery, 60 fps on mains. It also
-// reads the extension's own settings for the sky (hold the morning, or follow the clock) and the rain.
+// reads the extension's own settings for the sky (an hour to hold, the real clock, or a timelapse),
+// the rain and the sound.
 // It exits when stdin closes, so it never outlives the extension.
 
 import GLib from 'gi://GLib';
@@ -31,7 +31,7 @@ const pageUri = GLib.filename_to_uri(GLib.build_filenamev([here, 'pond.html']), 
 
 const debug = Boolean(GLib.getenv('KOI_POND_DEBUG'));
 let view = null, loaded = false;
-const state = {pause: false, fps: 60, followClock: false, hour: 10.4, rain: false, sound: false, insets: null};
+const state = {pause: false, fps: 60, followClock: false, timelapse: false, hour: 10.4, rain: false, sound: false};
 
 function run(script) {
     if (view && loaded)
@@ -41,7 +41,7 @@ function run(script) {
 // Debug aid: print whether WebGL came up, every few seconds.
 function report() {
     view.evaluate_javascript(
-        "JSON.stringify({ready:document.querySelector('.water').dataset.ready,fallback:document.querySelector('#desktop').dataset.fallback,size:[innerWidth,innerHeight,devicePixelRatio],gl:pondGL.renderer,programs:!!pondGL.programs,startMs:pondGL.compileMs,rate:Math.round(frameRate),vis:document.visibilityState,paused:loop.paused,fps:loop.fpsCap,sky:[sky.mode,+sky.hour.toFixed(1),sky.rain],sound:[audio.on,audio.ctx&&audio.ctx.state],win:win.hidden?null:win.dataset.app,bar:!!document.querySelector('.koi-bar'),insets:[desktop.style.getPropertyValue('--top'),desktop.style.getPropertyValue('--bottom')],pellets:pond.pellets.length,stones:pond.stones.length,fed:pond.fed,flee:pond.school.map(k=>+k.flee.toFixed(2)),stick:!!pond.stick,fish:pond.school.map(k=>[k.x|0,k.y|0])})",
+        "JSON.stringify({ready:document.querySelector('.water').dataset.ready,fallback:document.querySelector('#desktop').dataset.fallback,size:[innerWidth,innerHeight,devicePixelRatio],gl:pondGL.renderer,programs:!!pondGL.programs,startMs:pondGL.compileMs,rate:Math.round(frameRate),vis:document.visibilityState,paused:loop.paused,fps:loop.fpsCap,sky:[sky.mode,+sky.hour.toFixed(1),sky.rain],sound:[audio.on,audio.ctx&&audio.ctx.state],pellets:pond.pellets.length,stones:pond.stones.length,fed:pond.fed,flee:pond.school.map(k=>+k.flee.toFixed(2)),stick:!!pond.stick,fish:pond.school.map(k=>[k.x|0,k.y|0])})",
         -1, null, null, null, (source, result) => {
             try {
                 print(`koi-pond: ${source.evaluate_javascript_finish(result).to_string()}`);
@@ -77,9 +77,8 @@ function reportWhenReady() {
 }
 
 function applyState() {
-    const [top, bottom] = state.insets ?? guessInsets();
-    run(`pondPause(${state.pause});pondFps(${state.fps});pondInsets(${top},${bottom});` +
-        `pondSettings(${state.followClock},${state.hour},${state.rain},${state.sound})`);
+    run(`pondPause(${state.pause});pondFps(${state.fps});` +
+        `pondSettings(${state.followClock},${state.timelapse},${state.hour},${state.rain},${state.sound})`);
 }
 
 function handle(line) {
@@ -95,10 +94,8 @@ function handle(line) {
     }
     if (message.leave)
         run('pondLeave()');
-    if (Array.isArray(message.insets)) {
-        state.insets = message.insets.map(Number);
-        applyState();
-    }
+    if (message.feed)
+        run('pondFeed()');
     if ('pause' in message) {
         state.pause = Boolean(message.pause);
         applyState();
@@ -155,7 +152,7 @@ function watchSettings() {
             GLib.build_filenamev([GLib.path_get_dirname(here), 'schemas']),
             Gio.SettingsSchemaSource.get_default(), false);
         const schema = source.lookup('org.gnome.shell.extensions.koi-pond', false);
-        if (!['follow-clock', 'hour', 'rain', 'sound'].every(key => schema?.has_key(key)))
+        if (!['follow-clock', 'timelapse', 'hour', 'rain', 'sound'].every(key => schema?.has_key(key)))
             return;
         settings = new Gio.Settings({settings_schema: schema});
     } catch (error) {
@@ -165,6 +162,7 @@ function watchSettings() {
     }
     const update = () => {
         state.followClock = settings.get_boolean('follow-clock');
+        state.timelapse = settings.get_boolean('timelapse');
         state.hour = settings.get_double('hour');
         state.rain = settings.get_boolean('rain');
         state.sound = settings.get_boolean('sound');
@@ -172,61 +170,6 @@ function watchSettings() {
     };
     settings.connect('changed', update);
     update();
-}
-
-// Until the extension says how much room the top bar and dock take, go by the dock's own settings, so
-// the taskbar is not drawn underneath a dock that runs along the bottom.
-function guessInsets() {
-    let bottom = 0;
-    try {
-        const schema = Gio.SettingsSchemaSource.get_default().lookup('org.gnome.shell.extensions.dash-to-dock', true);
-        if (schema) {
-            const dock = new Gio.Settings({settings_schema: schema});
-            if (dock.get_boolean('dock-fixed') && dock.get_string('dock-position') === 'BOTTOM')
-                bottom = dock.get_int('dash-max-icon-size') + 16;
-        }
-    } catch {}
-    return [32, bottom];
-}
-
-// The page asks for things through a script message: a taskbar button that opens something real, or a
-// change made in the Pond window that should be remembered.
-function launch(...ids) {
-    for (const id of ids) {
-        const info = (GioUnix.DesktopAppInfo ?? Gio.DesktopAppInfo).new(id);
-        if (info) {
-            try {
-                info.launch([], null);
-            } catch {}
-            return;
-        }
-    }
-}
-
-function fromPage(text) {
-    let message;
-    try {
-        message = JSON.parse(text);
-    } catch {
-        return;
-    }
-    if (message.action === 'files')
-        launch('org.gnome.Nautilus.desktop', 'nemo.desktop', 'thunar.desktop');
-    else if (message.action === 'notes')
-        launch('org.gnome.TextEditor.desktop', 'org.gnome.gedit.desktop');
-    else if (['apps', 'overview', 'quick'].includes(message.action))
-        print(`action ${message.action}`);
-    if (message.settings && settings) {
-        const {follow, hour, rain, sound} = message.settings;
-        if (settings.get_boolean('follow-clock') !== Boolean(follow))
-            settings.set_boolean('follow-clock', Boolean(follow));
-        if (!follow && Number.isFinite(hour) && Math.abs(settings.get_double('hour') - hour) > .004)
-            settings.set_double('hour', hour);
-        if (settings.get_boolean('rain') !== Boolean(rain))
-            settings.set_boolean('rain', Boolean(rain));
-        if (settings.get_boolean('sound') !== Boolean(sound))
-            settings.set_boolean('sound', Boolean(sound));
-    }
 }
 
 const app = new Gtk.Application({
@@ -243,14 +186,9 @@ app.connect('activate', () => {
         default_height: height,
     });
 
-    const content = new WebKit.UserContentManager();
-    content.register_script_message_handler('pond', null);
-    content.connect('script-message-received::pond', (_content, value) => fromPage(value.to_string()));
-
     view = new WebKit.WebView({
-        user_content_manager: content,
-        // Sound is switched on from the Pond window by a forwarded click, which the page cannot tell
-        // from a script, so it is allowed to play without a real one.
+        // Sound is switched on from the shell, never by a click on the page, so the page is allowed
+        // to play without one.
         website_policies: new WebKit.WebsitePolicies({autoplay: WebKit.AutoplayPolicy.ALLOW}),
         settings: new WebKit.Settings({
             enable_webgl: true,

@@ -6,12 +6,9 @@
 <title>Koi pond wallpaper</title>
 <style>
 @CSS@
-/* The desktop keeps a strip of each edge for its own panels and dock (--top and --bottom, set by the
-   renderer). The taskbar sits above that strip, and the Pond window above the taskbar, clear of the
-   desktop icons down the right-hand side. */
-.koi-bar{bottom:calc(var(--edge) + var(--bottom,0px))}
-.window{top:calc(47% + (var(--top,0px) - var(--bottom,0px))/2)}
-.window[data-app=pond]{left:50%;right:auto;top:auto;bottom:calc(var(--edge) + var(--bottom,0px) + 66px);translate:-50% 0}
+/* The taskbar is the shell's own (extension/taskbar.js), drawn above the windows, so the page's copy
+   of it and the windows it opens stay out of sight. */
+#taskbars,#window{display:none}
 </style>
 </head>
 <body>
