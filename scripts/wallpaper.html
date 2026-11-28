@@ -6,9 +6,11 @@
 <title>Koi pond wallpaper</title>
 <style>
 @CSS@
-/* The taskbar is the shell's own (extension/taskbar.js), drawn above the windows, so the page's copy
-   of it and the windows it opens stay out of sight. */
-#taskbars,#window{display:none}
+/* The taskbar is the shell's own (extension/taskbar.js), so the page's copy of it stays out of sight.
+   The Pond window opens above the taskbar's fish button, wherever the shell says that is. */
+#taskbars{display:none}
+.window[data-app=pond]{left:clamp(8px,calc(var(--pond-x,50vw) - 165px),calc(100vw - 338px));right:auto;top:auto;bottom:var(--pond-bottom,80px);translate:0;width:330px}
+.window-header{cursor:default}
 </style>
 </head>
 <body>

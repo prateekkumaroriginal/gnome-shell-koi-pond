@@ -3,8 +3,9 @@
 
 The wallpaper is the first Fable pond (https://notes.prateekkumar.site/fable-pond-1). It takes the pond's
 own source parts as they are and adds bridge.js, through which the renderer drives the page with the
-pointer the shell extension forwards. The page's taskbar is not shown: the shell draws its own copy
-(extension/taskbar.js), and this script also cuts that taskbar's glyphs out of the page's icon sheet.
+pointer the shell extension forwards. The page's Pond window is used as it is. Its taskbar is not: the
+shell draws its own copy (extension/taskbar.js), and this script also cuts that taskbar's glyphs out of
+the page's icon sheet.
 
 Usage: scripts/build-page.py path/to/notes/fable-pond extension/renderer/pond.html extension/icons
 """
@@ -24,7 +25,11 @@ extra = template[template.index('@BASECSS@') + len('@BASECSS@'):template.index('
 css = read('assets/base.css') + '\n' + extra
 # No web font: the wallpaper makes no network requests.
 css = css.replace('font-family:Inter,system-ui,sans-serif;', 'font-family:system-ui,sans-serif;')
-assert 'Inter' not in css and '.koi-bar{' in css and '.dial{' in css
+assert 'Inter' not in css and '.window{' in css and '.dial{' in css
+# Nothing really hovers here, so every :hover rule gets a twin that bridge.js can switch on by attribute.
+twins = [f"{selector.replace(':hover', '[data-hover]')}{{{body}}}"
+         for selector, body in re.findall(r'([^{}]*:hover[^{}]*)\{([^{}]*)\}', css)]
+css += '\n' + '\n'.join(twins)
 script = '\n'.join(read(name) for name in ['core.js', 'shaders.js', 'render.js', 'audio.js', 'input.js', 'loop.js', 'ui.js'])
 script += '\n' + (here / 'bridge.js').read_text().rstrip('\n')
 script = (script.replace('/*@VARIANT@*/', json.dumps(config, separators=(',', ':')))
@@ -32,8 +37,12 @@ script = (script.replace('/*@VARIANT@*/', json.dumps(config, separators=(',', ':
                 .replace('/*@SHUB@*/', read('assets/shubunkin-skin.js'))
                 .replace('/*@BRANDS@*/', read('assets/app-icons.js')))
 assert '/*@' not in script, 'unfilled placeholder'
+# On the desktop the right button belongs to the desktop's own menu, so the pebble is on the middle one.
+old = '<b>Right-click</b> drops a pebble.'
+assert script.count(old) == 1, 'the pebble tip changed'
+script = script.replace(old, '<b>Middle-click</b> drops a pebble.')
 for name in ('pointerPress', 'pointerMove', 'pointerRelease', 'dropPebble', 'const loop =', 'function queueFrame',
-             'function pondAction', 'function setSound'):
+             'function displayWindow', 'function openApp', 'function closeWindow', 'function setSound', 'const space ='):
     assert name in script, f'the pond sources no longer provide {name}'
 
 page = ((here / 'wallpaper.html').read_text().replace('@CSS@', css)
@@ -45,7 +54,7 @@ print(f'{out}: {len(page)//1024} KB')
 # The taskbar's glyphs, as files the shell can load. The shell would recolour a symbolic icon by filling
 # every shape, which ruins a line drawing, so these carry the taskbar's own ink colour instead.
 sheet = read('assets/symbols.svg')
-for symbol, name in [('layout-grid', 'start'), ('fish', 'pond'), ('panels-top-left', 'workspaces'), ('settings-2', 'settings')]:
+for symbol, name in [('layout-grid', 'start'), ('fish', 'pond')]:
     shapes = re.search(rf'<symbol id="i-{symbol}" viewBox="0 0 24 24">(.*?)</symbol>', sheet, re.S).group(1).strip()
     (icons / f'bar-{name}.svg').write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" '

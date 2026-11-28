@@ -1,18 +1,17 @@
-// The pond's taskbar, drawn by the shell itself so that it stays above every window and can take the
-// dock's place: a pill floating at the bottom of the primary monitor, styled after the taskbar on the
-// pond's web page (see stylesheet.css).
+// The pond's taskbar, drawn by the shell itself so that it can show above windows and take the dock's
+// place: a pill floating at the bottom of the primary monitor, styled after the taskbar on the pond's
+// web page (see stylesheet.css).
 //
-//   Start | pinned and running apps | Pond | Workspaces | settings and clock
+//   Apps | pinned and running apps | Pond
 //
-// The bar sits in a strip that runs the full width of the monitor. The strip keeps windows off the
-// bottom of the screen, so the water is always what shows behind the bar, and it lets the pointer
-// through to the pond everywhere except on the bar.
+// It stays in view over bare desktop and in the overview. Where a window reaches into its place it
+// slides away, and comes back while the pointer rests on the bottom edge of the screen.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import GnomeDesktop from 'gi://GnomeDesktop';
-import GObject from 'gi://GObject';
+import Meta from 'gi://Meta';
+import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
@@ -20,51 +19,51 @@ import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {AppMenu} from 'resource:///org/gnome/shell/ui/appMenu.js';
-import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
 
-const STRIP_HEIGHT = 70;   // the bar's 55 px, 8 px below it and 7 px above
+// The bar is 55 px tall and floats 8 px above the foot of the screen.
+export const BAR_TOP = 63;
+const STRIP_HEIGHT = 70;
 const TIP_DELAY_MS = 450;
-const LAST_HOUR = 23.95;
-
-// A switch that leaves its menu open, so several things can be set in one visit.
-const StaySwitch = GObject.registerClass(
-class KoiStaySwitch extends PopupMenu.PopupSwitchMenuItem {
-    activate() {
-        if (this._switch.mapped)
-            this.toggle();
-    }
-});
+const REVEAL_DELAY_MS = 90;   // how long the pointer rests on the bottom edge before the bar comes up
+const HIDE_DELAY_MS = 350;    // how long after the pointer leaves it before it goes
+const SLIDE_MS = 180;
+const WINDOW_TYPES = [Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG, Meta.WindowType.UTILITY];
 
 export class Taskbar {
-    // `pond` is what the Pond menu can ask of the wallpaper: {feed()}.
-    constructor(extension, settings, pond) {
+    // `pond` is what the fish button asks of the wallpaper: {toggleWindow(x)}, x being the button's centre.
+    constructor(extension, pond) {
         this._path = extension.path;
-        this._settings = settings;
         this._pond = pond;
         this._appSystem = Shell.AppSystem.get_default();
         this._tracker = Shell.WindowTracker.get_default();
         this._favorites = AppFavorites.getAppFavorites();
+        this._theme = St.ThemeContext.get_for_stage(global.stage);
         this._apps = new Map();   // app id → {app, button, dot, menu}
         this._unpinned = [];      // running apps that aren't pinned, in the order they were opened
+        this._openMenus = 0;
+        this._shown = true;
 
+        // The strip only centres the bar; the pointer goes straight through it. The edge is the row
+        // of pixels at the very bottom of the screen that calls the bar back.
         this._strip = new St.Widget({name: 'koiTaskbar', layout_manager: new Clutter.BinLayout()});
         this._bar = new St.BoxLayout({
-            style_class: 'koi-bar', reactive: true,
+            style_class: 'koi-bar', reactive: true, track_hover: true,
             x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.END, x_expand: true, y_expand: true,
         });
         this._strip.add_child(this._bar);
+        this._edge = new St.Widget({name: 'koiTaskbarEdge', reactive: true, track_hover: true});
         this._menus = new PopupMenu.PopupMenuManager(this._bar);
         this._tip = new St.Label({style_class: 'koi-tip', visible: false});
         Main.uiGroup.add_child(this._tip);
 
-        this._bar.add_child(this._button(this._glyph('start', 20), 'Apps', () => this._toggleApps()));
+        this._bar.add_child(this._button(this._glyph('start'), 'Apps', () => this._toggleApps()));
         this._appBox = new St.BoxLayout({style_class: 'koi-apps'});
         this._bar.add_child(this._appBox);
-        this._pondButton = this._button(this._glyph('pond', 20), 'Pond', () => this._pondMenu.toggle());
+        this._pondButton = this._button(this._glyph('pond'), 'Pond', () => {
+            const [x] = this._pondButton.get_transformed_position();
+            this._pond.toggleWindow(x + this._pondButton.get_transformed_size()[0] / 2);
+        });
         this._bar.add_child(this._pondButton);
-        this._bar.add_child(this._button(this._glyph('workspaces', 20), 'Workspaces', () => Main.overview.toggle()));
-        this._bar.add_child(this._clockButton());
-        this._buildPondMenu();
 
         this._favorites.connectObject('changed', () => this._syncApps(), this);
         this._appSystem.connectObject(
@@ -75,46 +74,74 @@ export class Taskbar {
             'showing', () => {
                 this._hideDash();
                 this._syncFocus();
+                this._syncShown();
             },
-            'hidden', () => this._syncFocus(), this);
+            'hidden', () => {
+                this._syncFocus();
+                this._syncShown();
+            }, this);
         Main.overview.dash.connectObject('notify::visible', () => this._hideDash(), this);
         Main.layoutManager.connectObject('monitors-changed', () => this._place(), this);
-        this._theme = St.ThemeContext.get_for_stage(global.stage);
         this._theme.connectObject('notify::scale-factor', () => this._place(), this);
-        this._settings.connectObject('changed', () => this._syncPondMenu(), this);
 
-        Main.layoutManager.addChrome(this._strip, {affectsStruts: true, trackFullscreen: true});
+        // Anything that can put a window over the bar's place, or take one away.
+        const check = () => this._queueCheck();
+        global.display.connectObject('restacked', check, 'grab-op-end', check, this);
+        global.window_manager.connectObject(
+            'map', check, 'destroy', check, 'size-changed', check, 'minimize', check, 'unminimize', check,
+            'switch-workspace', check, this);
+        this._bar.connect('notify::hover', () => this._syncHot());
+        this._bar.connect('notify::width', check);
+        this._edge.connect('notify::hover', () => this._syncHot());
+
+        Main.layoutManager.addChrome(this._strip, {trackFullscreen: true});
+        Main.layoutManager.addChrome(this._edge, {trackFullscreen: true});
         this._place();
         this._syncApps();
-        this._syncPondMenu();
         this._hideDash();
+        this._queueCheck();
     }
 
     destroy() {
         for (const object of [this._favorites, this._appSystem, this._tracker, Main.overview, Main.overview.dash,
-            Main.layoutManager, this._theme, this._settings, this._clock])
+            Main.layoutManager, this._theme, global.display, global.window_manager])
             object.disconnectObject(this);
+        for (const id of ['_checkId', '_revealId', '_hideId']) {
+            if (this[id])
+                GLib.Source.remove(this[id]);
+            this[id] = 0;
+        }
         const dash = Main.overview.dash;
         dash.set_height(-1);
         dash.show();
-        this._clock = null;
+
         this._hideTip();
         this._tip.destroy();
         for (const item of this._apps.values())
             item.menu?.destroy();
         this._apps.clear();
-        this._pondMenu.destroy();
+        Main.layoutManager.removeChrome(this._edge);
+        this._edge.destroy();
         Main.layoutManager.removeChrome(this._strip);
         this._strip.destroy();
     }
 
-    // The overview's own dash would sit right on top of the bar, and the bar already does its job. A
-    // dock extension puts the dash back as it is switched off, so this is asked again whenever it shows.
+    // The fish button stays lit while the Pond window is open.
+    setPondOpen(open) {
+        if (open)
+            this._pondButton.add_style_pseudo_class('checked');
+        else
+            this._pondButton.remove_style_pseudo_class('checked');
+    }
+
+    // The overview's own dash would sit right on top of the bar, and the bar already does its job. The
+    // dash keeps its room, so the overview still leaves the bar's place clear. A dock extension puts
+    // the dash back as it is switched off, so this is asked again whenever it shows.
     _hideDash() {
         const dash = Main.overview.dash;
         if (dash.visible)
             dash.hide();
-        dash.set_height(0);
+        dash.set_height(STRIP_HEIGHT * this._theme.scale_factor);
     }
 
     _place() {
@@ -124,10 +151,13 @@ export class Taskbar {
         const height = STRIP_HEIGHT * this._theme.scale_factor;
         this._strip.set_position(monitor.x, monitor.y + monitor.height - height);
         this._strip.set_size(monitor.width, height);
+        this._edge.set_position(monitor.x, monitor.y + monitor.height - 1);
+        this._edge.set_size(monitor.width, 1);
+        this._queueCheck();
     }
 
-    _glyph(name, size) {
-        return new St.Icon({gicon: Gio.icon_new_for_string(`${this._path}/icons/bar-${name}.svg`), icon_size: size});
+    _glyph(name) {
+        return new St.Icon({gicon: Gio.icon_new_for_string(`${this._path}/icons/bar-${name}.svg`), icon_size: 20});
     }
 
     // `tip` is the name shown above the button while the pointer rests on it.
@@ -176,6 +206,85 @@ export class Taskbar {
             Main.overview.hide();
         else
             Main.overview.showApps();
+    }
+
+    // ---- Showing and hiding ----
+
+    _queueCheck() {
+        if (this._checkId)
+            return;
+        this._checkId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._checkId = 0;
+            this._checkCovered();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // Whether a window on this workspace reaches into the bar's place.
+    _checkCovered() {
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return;
+        const scale = this._theme.scale_factor;
+        const [, width] = this._bar.get_preferred_width(-1);
+        const place = new Mtk.Rectangle({
+            x: Math.round(monitor.x + (monitor.width - width) / 2), y: monitor.y + monitor.height - BAR_TOP * scale,
+            width: Math.round(width), height: BAR_TOP * scale,
+        });
+        const workspace = global.workspace_manager.get_active_workspace();
+        this._covered = global.get_window_actors().some(actor => {
+            const window = actor.meta_window;
+            return WINDOW_TYPES.includes(window.get_window_type()) && !window.skip_taskbar && !window.minimized &&
+                window.located_on_workspace(workspace) && window.showing_on_its_workspace() &&
+                window.get_frame_rect().overlap(place);
+        });
+        this._syncShown();
+    }
+
+    // "Hot" is the bar called up by the pointer: from the moment the pointer has rested on the bottom
+    // edge until a little after it has left both the edge and the bar.
+    _syncHot() {
+        const over = this._bar.hover || this._edge.hover || this._openMenus > 0;
+        for (const id of ['_revealId', '_hideId']) {
+            if (this[id])
+                GLib.Source.remove(this[id]);
+            this[id] = 0;
+        }
+        if (over && !this._hot) {
+            this._revealId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, REVEAL_DELAY_MS, () => {
+                this._revealId = 0;
+                this._hot = true;
+                this._syncShown();
+                return GLib.SOURCE_REMOVE;
+            });
+        } else if (!over && this._hot) {
+            this._hideId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, HIDE_DELAY_MS, () => {
+                this._hideId = 0;
+                this._hot = false;
+                this._syncShown();
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+    }
+
+    _syncShown() {
+        const shown = !this._covered || this._hot || Main.overview.visible;
+        if (shown === this._shown)
+            return;
+        this._shown = shown;
+        this._hideTip();
+        const bar = this._bar;
+        bar.remove_all_transitions();
+        if (shown) {
+            bar.show();
+            bar.ease({translation_y: 0, opacity: 255, duration: SLIDE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        } else {
+            bar.ease({
+                translation_y: STRIP_HEIGHT * this._theme.scale_factor, opacity: 0,
+                duration: SLIDE_MS, mode: Clutter.AnimationMode.EASE_IN_QUAD,
+                onComplete: () => bar.hide(),
+            });
+        }
     }
 
     // ---- Apps ----
@@ -251,9 +360,7 @@ export class Taskbar {
     _activate(app) {
         const windows = app.get_windows().filter(window => !window.skip_taskbar);
         const inFront = !Main.overview.visible && this._tracker.focus_app === app;
-        if (!windows.length)
-            app.activate();
-        else if (!inFront)
+        if (!windows.length || !inFront)
             app.activate();
         else if (windows.length > 1)
             Main.activateWindow(windows[windows.length - 1]);
@@ -268,110 +375,24 @@ export class Taskbar {
         Main.overview.hide();
     }
 
-    // The shell's own app menu: open windows, new window, pin or unpin, quit.
+    // The shell's own app menu: open windows, new window, pin or unpin, quit. The bar stays up while
+    // one is open.
     _appMenu(item) {
         if (!item.menu) {
             item.menu = new AppMenu(item.button, St.Side.BOTTOM, {favoritesSection: true, showSingleWindows: true});
             item.menu.setApp(item.app);
+            item.menu.connect('open-state-changed', (_menu, open) => {
+                this._openMenus = Math.max(0, this._openMenus + (open ? 1 : -1));
+                this._syncHot();
+            });
+            item.menu.connect('destroy', () => {
+                if (item.menu.isOpen)
+                    this._openMenus = Math.max(0, this._openMenus - 1);
+            });
             Main.uiGroup.add_child(item.menu.actor);
             item.menu.actor.hide();
             this._menus.addMenu(item.menu);
         }
         return item.menu;
-    }
-
-    // ---- Clock ----
-
-    _clockButton() {
-        const time = new St.Label({style_class: 'koi-time', x_align: Clutter.ActorAlign.END});
-        const date = new St.Label({style_class: 'koi-date', x_align: Clutter.ActorAlign.END});
-        const stack = new St.BoxLayout({vertical: true, y_align: Clutter.ActorAlign.CENTER});
-        stack.add_child(time);
-        stack.add_child(date);
-        const box = new St.BoxLayout({style_class: 'koi-tray-box'});
-        box.add_child(this._glyph('settings', 16));
-        box.add_child(stack);
-        const button = this._button(box, 'Quick settings', () => Main.panel.statusArea.quickSettings.menu.toggle());
-        button.add_style_class_name('koi-tray');
-
-        this._clock = new GnomeDesktop.WallClock();
-        const update = () => {
-            const now = GLib.DateTime.new_now_local();
-            time.text = now.format('%H:%M');
-            date.text = now.format('%b %-e');
-        };
-        this._clock.connectObject('notify::clock', update, this);
-        update();
-        return button;
-    }
-
-    // ---- Pond menu ----
-
-    _buildPondMenu() {
-        const settings = this._settings;
-        const menu = new PopupMenu.PopupMenu(this._pondButton, 0.5, St.Side.BOTTOM);
-        menu.actor.add_style_class_name('koi-menu');
-        Main.uiGroup.add_child(menu.actor);
-        menu.actor.hide();
-        this._menus.addMenu(menu);
-        this._pondMenu = menu;
-
-        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('Time of day'));
-        const row = new PopupMenu.PopupBaseMenuItem({activate: false});
-        this._dial = new Slider(0);
-        this._hour = new St.Label({style_class: 'koi-hour', y_align: Clutter.ActorAlign.CENTER});
-        row.add_child(this._dial);
-        row.add_child(this._hour);
-        menu.addMenuItem(row);
-        // Moving the dial holds the pond at that hour, so it lets go of the clock and the timelapse.
-        this._dial.connect('notify::value', () => {
-            if (this._syncing)
-                return;
-            // The hour first: each change comes straight back through _syncPondMenu, which would put
-            // the dial back on the old hour.
-            settings.set_double('hour', this._dial.value * LAST_HOUR);
-            settings.set_boolean('follow-clock', false);
-            settings.set_boolean('timelapse', false);
-        });
-
-        // The clock and the timelapse each take the sky over, so turning one on turns the other off.
-        this._switches = [
-            ['follow-clock', 'Follow my clock', 'timelapse'],
-            ['timelapse', 'Timelapse', 'follow-clock'],
-            ['rain', 'Rain'],
-            ['sound', 'Sound'],
-            ['enabled', 'Live pond'],
-        ].map(([key, label, rival]) => {
-            const item = new StaySwitch(label, settings.get_boolean(key));
-            item.connect('toggled', (_item, on) => {
-                if (on && rival)
-                    settings.set_boolean(rival, false);
-                settings.set_boolean(key, on);
-            });
-            return [key, item];
-        });
-        const [clock, lapse, rain, sound, live] = this._switches.map(([, item]) => item);
-        for (const item of [clock, lapse])
-            menu.addMenuItem(item);
-        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        for (const item of [rain, sound])
-            menu.addMenuItem(item);
-        menu.addAction('Feed the koi', () => this._pond.feed());
-        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        menu.addMenuItem(live);
-    }
-
-    _syncPondMenu() {
-        const settings = this._settings;
-        this._syncing = true;
-        for (const [key, item] of this._switches)
-            item.setToggleState(settings.get_boolean(key));
-        const hour = Math.min(Math.max(settings.get_double('hour'), 0), LAST_HOUR);
-        this._dial.value = hour / LAST_HOUR;
-        const minutes = Math.round(hour * 60);
-        this._hour.text = settings.get_boolean('timelapse') ? 'All day'
-            : settings.get_boolean('follow-clock') ? 'Now'
-                : `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-        this._syncing = false;
     }
 }

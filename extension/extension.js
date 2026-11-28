@@ -8,25 +8,49 @@
 //
 // The pond's taskbar (taskbar.js) is the shell's own and takes the dock's place, so while it is on
 // the extension keeps the dock extension switched off.
+//
+// The taskbar's fish button opens the Pond window, which is part of the wallpaper's page and so would
+// be hidden by any app in front of it. While it is open the extension shows that piece of the wallpaper
+// again above the apps (the "lift") and forwards the pointer over it like it does over bare desktop.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as QuickSettings from 'resource:///org/gnome/shell/ui/quickSettings.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-import {Taskbar} from './taskbar.js';
+import {BAR_TOP, Taskbar} from './taskbar.js';
 
 const POINTER_INTERVAL_MS = 16;
 const COVER_INTERVAL_MS = 500;
 const STOP_GRACE_MS = 3000;
 const DOCKS = ['ubuntu-dock@ubuntu.com', 'dash-to-dock@micxgx.gmail.com'];
 const encoder = new TextEncoder();
+
+// Cuts an actor's corners round. `size` is the actor's size and `radius` its corner radius, in pixels.
+const RoundCorners = GObject.registerClass(
+class KoiRoundCorners extends Shell.GLSLEffect {
+    vfunc_build_pipeline() {
+        this.add_glsl_snippet(Shell.SnippetHook.FRAGMENT,
+            'uniform vec2 size;\nuniform float radius;\n',
+            `vec2 fromCorner = abs(cogl_tex_coord_in[0].st * size - size * 0.5) - (size * 0.5 - vec2(radius));
+             float outside = length(max(fromCorner, 0.0)) - radius;
+             cogl_color_out *= 1.0 - smoothstep(-0.5, 0.5, outside);`,
+            false);
+    }
+
+    setShape(width, height, radius) {
+        this.set_uniform_float(this.get_uniform_location('size'), 2, [width, height]);
+        this.set_uniform_float(this.get_uniform_location('radius'), 1, [radius]);
+    }
+});
 
 // The toggle switches the pond on and off; its menu holds the sky, the weather and the taskbar.
 const PondToggle = GObject.registerClass(
@@ -87,7 +111,10 @@ export default class KoiPondExtension extends Extension {
             }, this);
         Main.layoutManager.connectObject('monitors-changed', () => this._restart(), this);
         Main.overview.connectObject(
-            'showing', () => this._updatePause(),
+            'showing', () => {
+                this._send({pond: null});
+                this._updatePause();
+            },
             'hidden', () => this._updatePause(), this);
         Main.sessionMode.connectObject('updated', () => this._sync(), this);
         global.display.connectObject('window-created', (_display, window) => this._onCreated(window), this);
@@ -126,6 +153,8 @@ export default class KoiPondExtension extends Extension {
     _sync() {
         // The toggle stays out of the lock screen's quick settings; the pond keeps running, paused.
         this._indicator.toggle.visible = !Main.sessionMode.isLocked;
+        if (Main.sessionMode.isLocked)
+            this._send({pond: null});
         this._syncTaskbar();
         if (this._settings.get_boolean('enabled'))
             this._start();
@@ -138,7 +167,8 @@ export default class KoiPondExtension extends Extension {
     _syncTaskbar() {
         const wanted = this._settings.get_boolean('taskbar') && !Main.sessionMode.isLocked;
         if (wanted && !this._taskbar) {
-            this._taskbar = new Taskbar(this, this._settings, {feed: () => this._send({feed: true})});
+            this._taskbar = new Taskbar(this, {toggleWindow: x => this._togglePondWindow(x)});
+            this._taskbar.setPondOpen(Boolean(this._lift));
         } else if (!wanted && this._taskbar) {
             this._taskbar.destroy();
             this._taskbar = null;
@@ -216,7 +246,8 @@ export default class KoiPondExtension extends Extension {
             run.client = null;
     }
 
-    // The renderer prints "ready" once the water has drawn; anything else is a log line.
+    // The renderer prints "ready" once the water has drawn and "window ..." when the Pond window opens,
+    // moves or closes; anything else is a log line.
     _readOutput(run) {
         const output = new Gio.DataInputStream({base_stream: run.process.get_stdout_pipe()});
         const next = () => output.read_line_async(GLib.PRIORITY_DEFAULT, null, (stream, result) => {
@@ -229,12 +260,57 @@ export default class KoiPondExtension extends Extension {
             if (line === 'ready') {
                 this._ready = true;
                 this._reveal();
+            } else if (/^window( \d+){5}$|^window$/.test(line)) {
+                this._setLift(line.split(' ').slice(1).map(Number));
             } else {
                 console.log(`Koi pond: ${line}`);
             }
             next();
         });
         next();
+    }
+
+    // The fish button: open or close the Pond window just above the taskbar, centred on the button.
+    // With the pond switched off there is nothing to open, so the button switches it on.
+    _togglePondWindow(x) {
+        const m = this._monitor;
+        if (!this._settings.get_boolean('enabled'))
+            this._settings.set_boolean('enabled', true);
+        else if (this._window && m)
+            this._send({pond: [(x - m.x) / m.width, (BAR_TOP + 10) * St.ThemeContext.get_for_stage(global.stage).scale_factor / m.height]});
+    }
+
+    // Show the piece of the wallpaper that holds the Pond window above everything else, or stop
+    // showing it. `place` is the window's [x, y, width, height] in page pixels and the page's width.
+    _setLift(place) {
+        const actor = this._window?.get_compositor_private();
+        if (place.length < 5 || !actor) {
+            if (this._lift) {
+                Main.layoutManager.removeChrome(this._lift);
+                this._lift.destroy();
+                this._lift = null;
+            }
+        } else {
+            const m = this._monitor;
+            const [x, y, width, height] = place.slice(0, 4).map(value => Math.round(value * m.width / place[4]));
+            if (!this._lift) {
+                // A clone of the pond's window, clipped down to the Pond window and rounded off.
+                const piece = new Clutter.Actor({clip_to_allocation: true});
+                piece.add_child(new Clutter.Clone({source: actor}));
+                piece.add_effect_with_name('corners', new RoundCorners());
+                this._lift = new St.Widget({name: 'koiPondWindow', style_class: 'koi-lift', reactive: true});
+                this._lift.add_child(piece);
+                Main.layoutManager.addChrome(this._lift);
+            }
+            const piece = this._lift.get_first_child();
+            this._lift.set_position(m.x + x, m.y + y);
+            this._lift.set_size(width, height);
+            piece.set_size(width, height);
+            piece.get_first_child().set_position(-x, -y);
+            piece.get_effect('corners').setShape(width, height, 15 * m.width / place[4]);
+        }
+        this._taskbar?.setPondOpen(Boolean(this._lift));
+        this._updatePause();
     }
 
     // Fade the pond in over the old wallpaper once both the window is placed and the water has drawn.
@@ -284,6 +360,7 @@ export default class KoiPondExtension extends Extension {
     }
 
     _forget() {
+        this._setLift([]);
         this._window?.disconnectObject(this);
         this._window = null;
         for (const id of ['_pointerId', '_coverId']) {
@@ -361,7 +438,7 @@ export default class KoiPondExtension extends Extension {
     }
 
     // Pause whenever the desktop can't be seen: the overview, the lock screen, or a maximized or
-    // fullscreen window on the pond's monitor.
+    // fullscreen window on the pond's monitor. An open Pond window shows a piece of it regardless.
     _updatePause() {
         if (!this._window)
             return;
@@ -376,7 +453,7 @@ export default class KoiPondExtension extends Extension {
             window.located_on_workspace(workspace) &&
             window.showing_on_its_workspace() &&
             (window.is_fullscreen() || window.get_maximized() === Meta.MaximizeFlags.BOTH));
-        const paused = covered || Main.overview.visible || Main.sessionMode.isLocked;
+        const paused = (covered && !this._lift) || Main.overview.visible || Main.sessionMode.isLocked;
         if (paused !== this._sentPause && this._send({pause: paused}))
             this._sentPause = paused;
     }
@@ -412,6 +489,8 @@ export default class KoiPondExtension extends Extension {
         if (Main.overview.visible || Main.modalCount > 0)
             return false;
         for (let actor = global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x, y); actor; actor = actor.get_parent()) {
+            if (actor === this._lift)
+                return true;
             if (actor instanceof Meta.WindowActor)
                 return isDesktopWindow(actor.get_meta_window(), this._window);
         }

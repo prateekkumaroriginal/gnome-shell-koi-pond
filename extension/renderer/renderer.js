@@ -6,11 +6,13 @@
 //                             button, middle the middle one (a middle click drops a pebble)
 //   {"leave":true}     pointer left the desktop
 //   {"pause":bool}     stop or resume rendering (desktop covered, overview, lock screen)
-//   {"feed":true}      scatter a pinch of food somewhere on the water
-// It prints "ready" on stdout once the water has drawn.
+//   {"pond":[x,bottom]}   open or close the Pond window above the taskbar's fish button; both are
+//                         fractions of the window. {"pond":null} closes it.
+// It prints "ready" on stdout once the water has drawn, and "window X Y W H PAGEWIDTH" (or just
+// "window") whenever the Pond window opens, moves or closes, in page pixels.
 // The renderer itself watches UPower and caps the pond at 30 fps on battery, 60 fps on mains. It also
 // reads the extension's own settings for the sky (an hour to hold, the real clock, or a timelapse),
-// the rain and the sound.
+// the rain and the sound, and writes them when they are changed in the Pond window.
 // It exits when stdin closes, so it never outlives the extension.
 
 import GLib from 'gi://GLib';
@@ -41,7 +43,7 @@ function run(script) {
 // Debug aid: print whether WebGL came up, every few seconds.
 function report() {
     view.evaluate_javascript(
-        "JSON.stringify({ready:document.querySelector('.water').dataset.ready,fallback:document.querySelector('#desktop').dataset.fallback,size:[innerWidth,innerHeight,devicePixelRatio],gl:pondGL.renderer,programs:!!pondGL.programs,startMs:pondGL.compileMs,rate:Math.round(frameRate),vis:document.visibilityState,paused:loop.paused,fps:loop.fpsCap,sky:[sky.mode,+sky.hour.toFixed(1),sky.rain],sound:[audio.on,audio.ctx&&audio.ctx.state],pellets:pond.pellets.length,stones:pond.stones.length,fed:pond.fed,flee:pond.school.map(k=>+k.flee.toFixed(2)),stick:!!pond.stick,fish:pond.school.map(k=>[k.x|0,k.y|0])})",
+        "JSON.stringify({ready:document.querySelector('.water').dataset.ready,fallback:document.querySelector('#desktop').dataset.fallback,size:[innerWidth,innerHeight,devicePixelRatio],gl:pondGL.renderer,programs:!!pondGL.programs,startMs:pondGL.compileMs,rate:Math.round(frameRate),vis:document.visibilityState,paused:loop.paused,fps:loop.fpsCap,sky:[sky.mode,+sky.hour.toFixed(1),sky.rain],sound:[audio.on,audio.ctx&&audio.ctx.state],win:win.hidden?null:win.dataset.app,pellets:pond.pellets.length,stones:pond.stones.length,fed:pond.fed,flee:pond.school.map(k=>+k.flee.toFixed(2)),stick:!!pond.stick,fish:pond.school.map(k=>[k.x|0,k.y|0])})",
         -1, null, null, null, (source, result) => {
             try {
                 print(`koi-pond: ${source.evaluate_javascript_finish(result).to_string()}`);
@@ -94,8 +96,10 @@ function handle(line) {
     }
     if (message.leave)
         run('pondLeave()');
-    if (message.feed)
-        run('pondFeed()');
+    if (Array.isArray(message.pond))
+        run(`pondWindow(${message.pond.map(Number).join(',')})`);
+    else if ('pond' in message)
+        run('pondWindow()');
     if ('pause' in message) {
         state.pause = Boolean(message.pause);
         applyState();
@@ -172,6 +176,28 @@ function watchSettings() {
     update();
 }
 
+// The page reports through a script message: a change made in the Pond window that should be
+// remembered, or where that window now is.
+function fromPage(text) {
+    let message;
+    try {
+        message = JSON.parse(text);
+    } catch {
+        return;
+    }
+    if ('window' in message)
+        print(Array.isArray(message.window) ? `window ${message.window.map(Number).join(' ')}` : 'window');
+    if (message.settings && settings) {
+        const {follow, lapse, hour, rain, sound} = message.settings;
+        for (const [key, value] of [['follow-clock', follow], ['timelapse', lapse], ['rain', rain], ['sound', sound]]) {
+            if (settings.get_boolean(key) !== Boolean(value))
+                settings.set_boolean(key, Boolean(value));
+        }
+        if (Number.isFinite(hour) && Math.abs(settings.get_double('hour') - hour) > .004)
+            settings.set_double('hour', hour);
+    }
+}
+
 const app = new Gtk.Application({
     application_id: 'io.github.prateekkumaroriginal.KoiPond',
     flags: Gio.ApplicationFlags.NON_UNIQUE,
@@ -186,9 +212,14 @@ app.connect('activate', () => {
         default_height: height,
     });
 
+    const content = new WebKit.UserContentManager();
+    content.register_script_message_handler('pond', null);
+    content.connect('script-message-received::pond', (_content, value) => fromPage(value.to_string()));
+
     view = new WebKit.WebView({
-        // Sound is switched on from the shell, never by a click on the page, so the page is allowed
-        // to play without one.
+        user_content_manager: content,
+        // Sound is switched on from the Pond window by a forwarded click, which the page cannot tell
+        // from a script, so it is allowed to play without a real one.
         website_policies: new WebKit.WebsitePolicies({autoplay: WebKit.AutoplayPolicy.ALLOW}),
         settings: new WebKit.Settings({
             enable_webgl: true,

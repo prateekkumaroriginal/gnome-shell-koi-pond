@@ -31,24 +31,6 @@
     background-color: #41785e;
 }
 
-.koi-tray {
-    padding: 0 10px;
-}
-
-.koi-tray-box {
-    spacing: 8px;
-}
-
-.koi-time {
-    font-size: 11.5px;
-    font-feature-settings: "tnum";
-}
-
-.koi-date {
-    font-size: 10px;
-    color: #a5c8b9;
-}
-
 /* The mark under an app that is running. */
 .koi-dot {
     width: 14px;
@@ -67,37 +49,10 @@
     font-size: 12px;
 }
 
-.koi-hour {
-    min-width: 3.6em;
-    text-align: right;
-    font-feature-settings: "tnum";
-}
-
-/* The Pond menu, in the bar's colours. */
-.koi-menu .popup-menu-content {
-    border: 1px solid rgba(164, 232, 203, 0.4);
-    border-radius: 18px;
-    background-color: rgba(10, 51, 44, 0.96);
-    color: #ecfff7;
-}
-
-.koi-menu .popup-menu-item:hover,
-.koi-menu .popup-menu-item:focus,
-.koi-menu .popup-menu-item:active {
-    background-color: rgba(161, 237, 202, 0.14);
-    color: #ecfff7;
-}
-
-.koi-menu .popup-separator-menu-item-separator {
-    background-color: rgba(165, 232, 206, 0.3);
-}
-
-.koi-menu .popup-separator-menu-item {
-    color: #a5c8b9;
-}
-
-.koi-menu .slider {
-    -barlevel-background-color: rgba(165, 232, 206, 0.25);
-    -barlevel-active-background-color: #a1edca;
-    color: #ecfff7;
+/* The Pond window is a piece of the wallpaper shown above the apps (extension.js). This is the frame
+   behind it: the window's own corner radius and shadow, which that piece cannot carry. */
+.koi-lift {
+    border-radius: 15px;
+    background-color: #0e312e;
+    box-shadow: 0 14px 56px rgba(13, 16, 26, 0.56);
 }

@@ -9,20 +9,22 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
 - Drag a lily pad to move it, or click one to rock it. Click a fish three times quickly to scare it
   away. Dragging across open water leaves a wake without dropping food.
 - A middle click drops a pebble.
-- The pond's taskbar takes the dock's place: a pill floating at the bottom of the screen, above every
-  window. It holds the app grid, your pinned and running apps, the Pond menu, the overview, and
-  Quick Settings with the clock. Click an app to start it or bring it forward, click it again to
-  minimize it, middle-click for a new window, right-click for its menu. While the taskbar is on, the
-  Ubuntu dock is switched off and the overview's own dash is hidden.
-- The fish button opens the Pond menu: a time-of-day slider, **Follow my clock**, **Timelapse**,
-  **Rain**, **Sound**, **Feed the koi** and a switch for the pond itself.
+- The pond's taskbar takes the dock's place: a pill floating at the bottom of the screen with the
+  app grid, your pinned and running apps, and the fish button. Click an app to start it or bring it
+  forward, click it again to minimize it, middle-click for a new window, right-click for its menu.
+  While the taskbar is on, the Ubuntu dock is switched off and the overview's own dash is hidden.
+- The taskbar stays in view over bare desktop and in the overview. Where a window reaches into its
+  place it slides away; rest the pointer on the bottom edge of the screen to bring it back.
+- The fish button opens the Pond window: appetite and pellets eaten, a time-of-day slider, **Follow
+  my clock**, **Timelapse**, **Rain**, **Sound** and **Feed koi**. It shows above whatever apps are
+  open.
 - Desktop icons keep working. The pond sits underneath them and the extension forwards the pointer,
   so you get both.
 - The pond pauses while the desktop can't be seen: a maximized or fullscreen window, the Activities
   overview, or the lock screen.
 - It runs at 30 fps on battery and 60 fps on mains power.
 - A **Koi pond** toggle in Quick Settings turns it on and off. It starts at login. The toggle's menu
-  has **Follow the time of day**, **Rain** and **Sound**, the same settings as the Pond menu, kept
+  has **Follow the time of day**, **Rain** and **Sound**, the same settings as the Pond window, kept
   across restarts. It also has **Pond taskbar instead of the dock**: switch that off and the taskbar
   goes and the dock comes back.
 
@@ -50,12 +52,16 @@ enabled after that, run `gnome-extensions enable koi-pond@prateekkumaroriginal.g
   it's over bare desktop, and sends it to the renderer on stdin as JSON lines. Pause state goes the
   same way.
 - `extension/taskbar.js` draws the taskbar with the shell's own widgets, styled in
-  `extension/stylesheet.css` after the taskbar on the pond's web page. It sits in a full-width strip
-  that keeps windows off the bottom 70 px of the screen, so the water is always what shows behind
-  it. The strip itself lets the pointer through to the pond.
-- The renderer reads UPower's `OnBattery` itself and caps the frame rate. It also reads the
-  extension's settings for the sky, the rain and the sound, which the Pond menu and Quick Settings
-  write.
+  `extension/stylesheet.css` after the taskbar on the pond's web page. It watches for windows that
+  reach into its place and for the pointer resting on the bottom edge of the screen.
+- The Pond window is part of the page, but no real mouse event ever reaches it, so
+  `scripts/bridge.js` stands in: it finds what is under the forwarded pointer, marks it hovered,
+  clicks buttons and drags the slider. The page tells the extension where the window is, and the
+  extension shows a clone of that piece of the wallpaper above the apps, with rounded corners, and
+  forwards the pointer over it too. The pond keeps drawing while the window is open.
+- The renderer reads UPower's `OnBattery` itself and caps the frame rate. It also reads and writes
+  the extension's settings for the sky, the rain and the sound. The page reaches it through a
+  WebKit script message.
 - WebKit's bubblewrap sandbox can't start on Ubuntu 24.04 without an AppArmor profile, so the
   renderer runs without it. The page is a single local file with no network requests, and
   navigation away from it is blocked.
@@ -64,8 +70,8 @@ enabled after that, run `gnome-extensions enable koi-pond@prateekkumaroriginal.g
 
 `pond.html` is built from the pond's sources in the `fable-pond` folder of the
 [notes repo](https://github.com/prateekkumaroriginal/notes). The build takes the pond's own parts
-(simulation, shaders, rendering, sound, pointer handling, frame loop) and adds `scripts/bridge.js`,
-through which the renderer drives the page. The same step cuts the taskbar's glyphs out of the
+(simulation, shaders, rendering, sound, pointer handling, frame loop, windows) and adds
+`scripts/bridge.js`, through which the renderer drives the page. The same step cuts the taskbar's glyphs out of the
 page's icon sheet into `extension/icons`.
 
 ```sh
