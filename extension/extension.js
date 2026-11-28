@@ -13,6 +13,7 @@ import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as QuickSettings from 'resource:///org/gnome/shell/ui/quickSettings.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -21,15 +22,26 @@ const COVER_INTERVAL_MS = 500;
 const STOP_GRACE_MS = 3000;
 const encoder = new TextEncoder();
 
+// The toggle switches the pond on and off; its menu holds the sky and the weather.
 const PondToggle = GObject.registerClass(
-class PondToggle extends QuickSettings.QuickToggle {
+class PondToggle extends QuickSettings.QuickMenuToggle {
     _init(extension, settings) {
-        super._init({
-            title: 'Koi pond',
-            gicon: Gio.icon_new_for_string(`${extension.path}/icons/koi-pond-symbolic.svg`),
-            toggleMode: true,
-        });
+        const gicon = Gio.icon_new_for_string(`${extension.path}/icons/koi-pond-symbolic.svg`);
+        super._init({title: 'Koi pond', gicon, toggleMode: true});
+        this._settings = settings;
         settings.bind('enabled', this, 'checked', Gio.SettingsBindFlags.DEFAULT);
+        this.menu.setHeader(gicon, 'Koi pond');
+        for (const [key, label] of [['follow-clock', 'Follow the time of day'], ['rain', 'Rain']]) {
+            const item = new PopupMenu.PopupSwitchMenuItem(label, settings.get_boolean(key));
+            item.connect('toggled', (_item, on) => settings.set_boolean(key, on));
+            settings.connectObject(`changed::${key}`, () => item.setToggleState(settings.get_boolean(key)), this);
+            this.menu.addMenuItem(item);
+        }
+    }
+
+    destroy() {
+        this._settings.disconnectObject(this);
+        super.destroy();
     }
 });
 
@@ -322,10 +334,11 @@ export default class KoiPondExtension extends Extension {
             return;
         const [x, y, mods] = global.get_pointer();
         const down = (mods & Clutter.ModifierType.BUTTON1_MASK) !== 0;
+        const middle = (mods & Clutter.ModifierType.BUTTON2_MASK) !== 0;
         const last = this._last;
-        if (x === last.x && y === last.y && down === last.down)
+        if (x === last.x && y === last.y && down === last.down && middle === last.middle)
             return;
-        this._last = {x, y, down};
+        this._last = {x, y, down, middle};
 
         const m = this._monitor;
         const inside = x >= m.x && y >= m.y && x < m.x + m.width && y < m.y + m.height;
@@ -333,7 +346,7 @@ export default class KoiPondExtension extends Extension {
         if (down && !last.down)
             this._dragging = inside && this._overDesktop(x, y);
         if (this._dragging || (!down && inside && this._overDesktop(x, y))) {
-            this._send({p: [x - m.x, y - m.y, down ? 1 : 0]});
+            this._send({p: [x - m.x, y - m.y, down ? 1 : 0, middle ? 1 : 0]});
             this._hovering = true;
         } else if (this._hovering) {
             this._send({leave: true});

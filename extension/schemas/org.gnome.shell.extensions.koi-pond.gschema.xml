@@ -6,5 +6,15 @@
       <summary>Show the koi pond</summary>
       <description>Whether the live koi pond is shown as the desktop wallpaper.</description>
     </key>
+    <key name="follow-clock" type="b">
+      <default>false</default>
+      <summary>Follow the time of day</summary>
+      <description>Whether the pond's light follows the real clock, from dawn through night, instead of holding its morning.</description>
+    </key>
+    <key name="rain" type="b">
+      <default>false</default>
+      <summary>Rain</summary>
+      <description>Whether it is raining on the pond.</description>
+    </key>
   </schema>
 </schemalist>
