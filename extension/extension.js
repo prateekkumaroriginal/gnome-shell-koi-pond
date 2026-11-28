@@ -31,7 +31,7 @@ class PondToggle extends QuickSettings.QuickMenuToggle {
         this._settings = settings;
         settings.bind('enabled', this, 'checked', Gio.SettingsBindFlags.DEFAULT);
         this.menu.setHeader(gicon, 'Koi pond');
-        for (const [key, label] of [['follow-clock', 'Follow the time of day'], ['rain', 'Rain']]) {
+        for (const [key, label] of [['follow-clock', 'Follow the time of day'], ['rain', 'Rain'], ['sound', 'Sound']]) {
             const item = new PopupMenu.PopupSwitchMenuItem(label, settings.get_boolean(key));
             item.connect('toggled', (_item, on) => settings.set_boolean(key, on));
             settings.connectObject(`changed::${key}`, () => item.setToggleState(settings.get_boolean(key)), this);
@@ -81,6 +81,7 @@ export default class KoiPondExtension extends Extension {
         global.display.connectObject('window-created', (_display, window) => this._onCreated(window), this);
         global.window_manager.connectObject('map', (_wm, actor) => this._onMap(actor), this);
         global.workspace_manager.connectObject('active-workspace-changed', () => this._updatePause(), this);
+        global.display.connectObject('workareas-changed', () => this._sendInsets(), this);
 
         this._failures = 0;
         if (Main.layoutManager._startingUp)
@@ -177,12 +178,34 @@ export default class KoiPondExtension extends Extension {
             if (line === 'ready') {
                 this._ready = true;
                 this._reveal();
+            } else if (line.startsWith('action ')) {
+                this._act(line.slice(7));
             } else {
                 console.log(`Koi pond: ${line}`);
             }
             next();
         });
         next();
+    }
+
+    // A button on the pond's taskbar that only the shell can answer.
+    _act(action) {
+        if (action === 'apps')
+            Main.overview.showApps();
+        else if (action === 'overview')
+            Main.overview.toggle();
+        else if (action === 'quick')
+            Main.panel.statusArea.quickSettings.menu.toggle();
+    }
+
+    // Tell the renderer how much of the monitor the top bar and the dock take, so the pond's taskbar
+    // sits clear of them.
+    _sendInsets() {
+        const m = this._monitor;
+        if (!this._window || !m)
+            return;
+        const area = Main.layoutManager.getWorkAreaForMonitor(m.index);
+        this._send({insets: [area.y - m.y, m.y + m.height - area.y - area.height]});
     }
 
     // Fade the pond in over the old wallpaper once both the window is placed and the water has drawn.
@@ -293,6 +316,7 @@ export default class KoiPondExtension extends Extension {
             return GLib.SOURCE_CONTINUE;
         });
         this._updatePause();
+        this._sendInsets();
         this._reveal();
     }
 

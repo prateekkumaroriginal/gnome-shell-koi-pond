@@ -11,6 +11,16 @@
       <summary>Follow the time of day</summary>
       <description>Whether the pond's light follows the real clock, from dawn through night, instead of holding its morning.</description>
     </key>
+    <key name="hour" type="d">
+      <default>10.4</default>
+      <summary>Hour of the day to hold</summary>
+      <description>The hour, from 0 to 24, whose light the pond holds while it is not following the clock.</description>
+    </key>
+    <key name="sound" type="b">
+      <default>false</default>
+      <summary>Sound</summary>
+      <description>Whether the pond makes sound: water, breeze, rain, crickets and splashes.</description>
+    </key>
     <key name="rain" type="b">
       <default>false</default>
       <summary>Rain</summary>

@@ -6,14 +6,24 @@
 <title>Koi pond wallpaper</title>
 <style>
 @CSS@
+/* The desktop keeps a strip of each edge for its own panels and dock (--top and --bottom, set by the
+   renderer). The taskbar sits above that strip, and the Pond window above the taskbar, clear of the
+   desktop icons down the right-hand side. */
+.koi-bar{bottom:calc(var(--edge) + var(--bottom,0px))}
+.window{top:calc(47% + (var(--top,0px) - var(--bottom,0px))/2)}
+.window[data-app=pond]{left:50%;right:auto;top:auto;bottom:calc(var(--edge) + var(--bottom,0px) + 66px);translate:-50% 0}
 </style>
 </head>
 <body>
+@SYMBOLS@
 <main class="pond" id="desktop">
   <div class="art" aria-hidden="true"></div>
   <canvas class="water" id="water" aria-hidden="true"></canvas>
   <div class="terrain" id="terrain" aria-hidden="true"></div>
-  <span id="announce" hidden></span>
+  <div id="taskbars"></div>
+  <p class="hint" id="hint" hidden></p>
+  <section class="window" id="window" aria-labelledby="window-title" hidden></section>
+  <span class="sr" id="announce" role="status"></span>
 </main>
 <script>
 @JS@
