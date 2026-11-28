@@ -642,7 +642,9 @@ void main(){
   vec2 p=vec2(gl_FragCoord.x,u_res.y-gl_FragCoord.y)/u_res*u_size;
   vec4 s=texture(u_surface,surfUV(p));
   vec3 N=normalize(vec3(-s.x,-s.y,1.)),V=vec3(0,0,-1),Ls=towardSun();
-  vec3 T=refract(V,N,.75);
+  /* The wind waves are steepened so their caustics focus at this depth; looking through them at the
+     full slope would bend the deep floor so far that each stone shows up several times. */
+  vec3 T=refract(V,normalize(vec3(-s.xy/1.6,1.)),.75);
   vec2 dir=T.xy/(-T.z)*u_ppm;
   vec3 Lw=-refract(u_sun,vec3(0,0,1),.75);
   float d=texture(u_floor,p/u_size).a;
