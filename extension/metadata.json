@@ -1,0 +1,9 @@
+{
+  "name": "Koi Pond Wallpaper",
+  "description": "A live koi pond as the desktop wallpaper. Hover to stir the water, click to feed the fish, triple-click a fish to scare it. Desktop icons keep working. The pond pauses when a window covers the screen and runs at 30 fps on battery.",
+  "uuid": "koi-pond@prateekkumaroriginal.github.io",
+  "shell-version": ["46"],
+  "session-modes": ["user", "unlock-dialog"],
+  "settings-schema": "org.gnome.shell.extensions.koi-pond",
+  "url": "https://github.com/prateekkumaroriginal/gnome-shell-koi-pond"
+}

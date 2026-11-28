@@ -1,0 +1,367 @@
+// Koi Pond Wallpaper: runs renderer/renderer.js (a WebKitGTK window showing the pond) and turns its
+// window into the desktop: below every other window, including the desktop icons, on every
+// workspace, and left out of the overview, the dash and Alt+Tab.
+//
+// The desktop icons window sits above the pond and takes the real clicks, so the extension
+// watches the pointer itself and forwards it to the renderer whenever it is over bare desktop.
+// It also pauses the pond whenever the desktop can't be seen.
+
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import Meta from 'gi://Meta';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as QuickSettings from 'resource:///org/gnome/shell/ui/quickSettings.js';
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+
+const POINTER_INTERVAL_MS = 16;
+const COVER_INTERVAL_MS = 500;
+const STOP_GRACE_MS = 3000;
+const encoder = new TextEncoder();
+
+const PondToggle = GObject.registerClass(
+class PondToggle extends QuickSettings.QuickToggle {
+    _init(extension, settings) {
+        super._init({
+            title: 'Koi pond',
+            gicon: Gio.icon_new_for_string(`${extension.path}/icons/koi-pond-symbolic.svg`),
+            toggleMode: true,
+        });
+        settings.bind('enabled', this, 'checked', Gio.SettingsBindFlags.DEFAULT);
+    }
+});
+
+const PondIndicator = GObject.registerClass(
+class PondIndicator extends QuickSettings.SystemIndicator {
+    _init(extension, settings) {
+        super._init();
+        this.toggle = new PondToggle(extension, settings);
+        this.quickSettingsItems.push(this.toggle);
+    }
+
+    destroy() {
+        this.quickSettingsItems.forEach(item => item.destroy());
+        super.destroy();
+    }
+});
+
+// Windows that count as bare desktop: the pond itself and the desktop icons (DING) window.
+function isDesktopWindow(window, pond) {
+    if (window === pond || window.get_window_type() === Meta.WindowType.DESKTOP)
+        return true;
+    return Boolean(window.customJS_ding) || (window.skip_taskbar && window.get_title()?.startsWith('@!'));
+}
+
+export default class KoiPondExtension extends Extension {
+    enable() {
+        this._settings = this.getSettings();
+        this._indicator = new PondIndicator(this, this._settings);
+        Main.panel.statusArea.quickSettings.addExternalIndicator(this._indicator);
+
+        this._settings.connectObject('changed::enabled', () => this._sync(), this);
+        Main.layoutManager.connectObject('monitors-changed', () => this._restart(), this);
+        Main.overview.connectObject(
+            'showing', () => this._updatePause(),
+            'hidden', () => this._updatePause(), this);
+        Main.sessionMode.connectObject('updated', () => this._sync(), this);
+        global.display.connectObject('window-created', (_display, window) => this._onCreated(window), this);
+        global.window_manager.connectObject('map', (_wm, actor) => this._onMap(actor), this);
+        global.workspace_manager.connectObject('active-workspace-changed', () => this._updatePause(), this);
+
+        this._failures = 0;
+        if (Main.layoutManager._startingUp)
+            Main.layoutManager.connectObject('startup-complete', () => this._sync(), this);
+        else
+            this._sync();
+    }
+
+    disable() {
+        this._stop();
+        for (const object of [this._settings, Main.layoutManager, Main.overview, Main.sessionMode,
+            global.display, global.window_manager, global.workspace_manager])
+            object.disconnectObject(this);
+        this._indicator.destroy();
+        this._indicator = null;
+        this._settings = null;
+    }
+
+    _sync() {
+        // The toggle stays out of the lock screen's quick settings; the pond keeps running, paused.
+        this._indicator.toggle.visible = !Main.sessionMode.isLocked;
+        if (this._settings.get_boolean('enabled'))
+            this._start();
+        else
+            this._stop();
+        this._updatePause();
+    }
+
+    _restart() {
+        this._stop();
+        this._sync();
+    }
+
+    // One run of the renderer. The Wayland client must outlive its process: if it were garbage
+    // collected first, mutter would tear the connection down in the middle of a GC sweep.
+    _start() {
+        if (this._run || this._respawnId)
+            return;
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return;
+        this._monitor = {index: monitor.index, x: monitor.x, y: monitor.y, width: monitor.width, height: monitor.height};
+
+        const launcher = new Gio.SubprocessLauncher({
+            flags: Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE,
+        });
+        launcher.setenv('WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS', '1', true);
+        const client = Meta.WaylandClient.new(global.context, launcher);
+        const gjs = GLib.find_program_in_path('gjs') ?? '/usr/bin/gjs';
+        let process;
+        try {
+            process = client.spawnv(global.display,
+                [gjs, '-m', `${this.path}/renderer/renderer.js`, `${monitor.width}`, `${monitor.height}`]);
+        } catch (error) {
+            console.error(`Koi pond: could not start the renderer: ${error.message}`);
+            return;
+        }
+        const run = {
+            client, process,
+            stdin: process.get_stdin_pipe(),
+            startedAt: GLib.get_monotonic_time(),
+            windows: new Set(),
+            exited: false,
+        };
+        this._run = run;
+        this._sentPause = null;
+        this._readOutput(run);
+        process.wait_async(null, () => {
+            run.exited = true;
+            if (run.killId)
+                GLib.Source.remove(run.killId);
+            if (this._run === run)
+                this._onExit(run);
+            this._release(run);
+        });
+    }
+
+    // Drop the client only after its process has exited and mutter has unmanaged all its windows.
+    _release(run) {
+        if (run.exited && run.windows.size === 0)
+            run.client = null;
+    }
+
+    // The renderer prints "ready" once the water has drawn; anything else is a log line.
+    _readOutput(run) {
+        const output = new Gio.DataInputStream({base_stream: run.process.get_stdout_pipe()});
+        const next = () => output.read_line_async(GLib.PRIORITY_DEFAULT, null, (stream, result) => {
+            let line = null;
+            try {
+                [line] = stream.read_line_finish_utf8(result);
+            } catch {}
+            if (line === null || run !== this._run)
+                return;
+            if (line === 'ready') {
+                this._ready = true;
+                this._reveal();
+            } else {
+                console.log(`Koi pond: ${line}`);
+            }
+            next();
+        });
+        next();
+    }
+
+    // Fade the pond in over the old wallpaper once both the window is placed and the water has drawn.
+    _reveal() {
+        const actor = this._window?.get_compositor_private();
+        if (actor && this._ready)
+            actor.ease({opacity: 255, duration: 600, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+    }
+
+    _stop() {
+        if (this._respawnId)
+            GLib.Source.remove(this._respawnId);
+        this._respawnId = null;
+        const run = this._run;
+        this._run = null;
+        this._forget();
+        if (!run)
+            return;
+        // Closing stdin asks the renderer to quit cleanly (it saves the feeding count); kill it if it lingers.
+        try {
+            run.stdin.close(null);
+        } catch {}
+        run.killId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, STOP_GRACE_MS, () => {
+            run.killId = null;
+            run.process.force_exit();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // The renderer died on its own: start it again, backing off if it keeps crashing.
+    _onExit(run) {
+        const ranFor = (GLib.get_monotonic_time() - run.startedAt) / 1e6;
+        this._run = null;
+        this._forget();
+        this._failures = ranFor > 60 ? 0 : this._failures + 1;
+        if (this._failures > 5) {
+            console.error('Koi pond: the renderer keeps crashing; giving up until the toggle is switched again');
+            this._failures = 0;
+            this._settings.set_boolean('enabled', false);
+            return;
+        }
+        this._respawnId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000 * 2 ** this._failures, () => {
+            this._respawnId = null;
+            this._sync();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _forget() {
+        this._window?.disconnectObject(this);
+        this._window = null;
+        for (const id of ['_pointerId', '_coverId']) {
+            if (this[id])
+                GLib.Source.remove(this[id]);
+            this[id] = null;
+        }
+        this._hovering = false;
+        this._dragging = false;
+        this._ready = false;
+        this._last = {};
+    }
+
+    // Making it a desktop window before it maps also skips the shell's open animation.
+    _onCreated(window) {
+        const run = this._run, client = run?.client;
+        if (!client?.owns_window(window))
+            return;
+        run.windows.add(window);
+        const id = window.connect('unmanaged', () => {
+            window.disconnect(id);
+            run.windows.delete(window);
+            this._release(run);
+        });
+        client.make_desktop(window);
+        client.hide_from_window_list(window);
+    }
+
+    _onMap(actor) {
+        const window = actor.get_meta_window();
+        if (!window || !this._run?.client.owns_window(window))
+            return;
+        this._window = window;
+        this._last = {};
+        // Not 0: Clutter skips painting a fully transparent actor, and an unpainted window gets no
+        // frame callbacks, so the page would never draw (or take its full-screen size).
+        if (!this._ready)
+            actor.opacity = 1;
+        window.stick();
+        this._place();
+        window.connectObject(
+            'notify::fullscreen', () => this._place(),
+            'unmanaged', () => this._forget(), this);
+
+        // Mapping the pond can steal focus; hand it back to the window the user was in.
+        if (global.display.focus_window === window) {
+            const workspace = global.workspace_manager.get_active_workspace();
+            const top = global.display.get_tab_list(Meta.TabList.NORMAL, workspace)[0];
+            if (top)
+                Main.activateWindow(top);
+        }
+
+        this._coverId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, COVER_INTERVAL_MS, () => {
+            this._updatePause();
+            return GLib.SOURCE_CONTINUE;
+        });
+        this._pointerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, POINTER_INTERVAL_MS, () => {
+            this._pollPointer();
+            return GLib.SOURCE_CONTINUE;
+        });
+        this._updatePause();
+        this._reveal();
+    }
+
+    // A plain resize is clamped to the work area (the screen minus the top bar and dock), so the pond
+    // fills its monitor by going fullscreen. As a desktop window it stays below everything and
+    // doesn't hide the top bar or dock the way a fullscreen app would.
+    _place() {
+        const window = this._window;
+        if (!window || window.is_fullscreen())
+            return;
+        if (window.get_monitor() !== this._monitor.index)
+            window.move_to_monitor(this._monitor.index);
+        window.make_fullscreen();
+    }
+
+    // Pause whenever the desktop can't be seen: the overview, the lock screen, or a maximized or
+    // fullscreen window on the pond's monitor.
+    _updatePause() {
+        if (!this._window)
+            return;
+        const workspace = global.workspace_manager.get_active_workspace();
+        // The desktop icons window is itself a maximized normal window, so it's excluded.
+        const covered = global.display.list_all_windows().some(window =>
+            window.get_window_type() === Meta.WindowType.NORMAL &&
+            !window.skip_taskbar &&
+            !isDesktopWindow(window, this._window) &&
+            window.get_monitor() === this._monitor.index &&
+            !window.minimized &&
+            window.located_on_workspace(workspace) &&
+            window.showing_on_its_workspace() &&
+            (window.is_fullscreen() || window.get_maximized() === Meta.MaximizeFlags.BOTH));
+        const paused = covered || Main.overview.visible || Main.sessionMode.isLocked;
+        if (paused !== this._sentPause && this._send({pause: paused}))
+            this._sentPause = paused;
+    }
+
+    _pollPointer() {
+        if (this._sentPause !== false)
+            return;
+        const [x, y, mods] = global.get_pointer();
+        const down = (mods & Clutter.ModifierType.BUTTON1_MASK) !== 0;
+        const last = this._last;
+        if (x === last.x && y === last.y && down === last.down)
+            return;
+        this._last = {x, y, down};
+
+        const m = this._monitor;
+        const inside = x >= m.x && y >= m.y && x < m.x + m.width && y < m.y + m.height;
+        // A press decides whether this is a pond gesture; a drag that started on a window never is.
+        if (down && !last.down)
+            this._dragging = inside && this._overDesktop(x, y);
+        if (this._dragging || (!down && inside && this._overDesktop(x, y))) {
+            this._send({p: [x - m.x, y - m.y, down ? 1 : 0]});
+            this._hovering = true;
+        } else if (this._hovering) {
+            this._send({leave: true});
+            this._hovering = false;
+        }
+        if (!down)
+            this._dragging = false;
+    }
+
+    _overDesktop(x, y) {
+        if (Main.overview.visible || Main.modalCount > 0)
+            return false;
+        for (let actor = global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x, y); actor; actor = actor.get_parent()) {
+            if (actor instanceof Meta.WindowActor)
+                return isDesktopWindow(actor.get_meta_window(), this._window);
+        }
+        return false;
+    }
+
+    // Never block the compositor on a busy renderer: a message that doesn't fit in the pipe is dropped.
+    _send(message) {
+        if (!this._run)
+            return false;
+        try {
+            this._run.stdin.write_nonblocking(encoder.encode(`${JSON.stringify(message)}\n`), null);
+            return true;
+        } catch {
+            return false;
+        }
+    }
+}
