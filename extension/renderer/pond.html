@@ -430,7 +430,13 @@ float fishBlock(sampler2D t,vec2 p,vec2 dir,float depth,float d){
 out vec2 v_old,v_new;out float v_light;
 void main(){
   vec2 p=mix(u_domain.xy,u_domain.zw,a_pos);
-  vec4 s=textureLod(u_surface,surfUV(p),0.);
+  /* Light from surface point p lands on the floor about one depth along the slanted sun ray. Shaping it
+     with the ripple directly above where it lands keeps each ripple's caustic under the ripple instead
+     of a hand's width down-sun; shadows below still follow the true ray. */
+  vec3 r0=refract(u_sun,vec3(0,0,1),.75);
+  vec2 dir0=r0.xy/(-r0.z)*u_ppm;
+  float d0=baseDepth(p+dir0*baseDepth(p));
+  vec4 s=textureLod(u_surface,surfUV(p+dir0*d0),0.);
   vec3 N=normalize(vec3(-s.x,-s.y,1.));
   vec3 r=refract(u_sun,N,.75);
   vec2 dir=r.xy/(-r.z)*u_ppm;
