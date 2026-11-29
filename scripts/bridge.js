@@ -94,6 +94,18 @@ window.pondSettings=(follow,lapse,hour,rain,sound) => {
   if (stored!==before && space().active==='pond') displayWindow();
   queueFrame();
 };
+/* The volume is a setting too, but one the Pond window has no control for. The pond's own sound switch
+   always fades to full, so it is followed by a fade to the volume that was asked for. */
+let level=1;
+const soundSwitch=setSound;
+window.pondVolume=value => {
+  level=limit(Number.isFinite(value) ? value : 1,0,1);
+  if (!audio.on || !audio.master) return;
+  const t=audio.ctx.currentTime;
+  audio.master.gain.cancelScheduledValues(t);
+  audio.master.gain.setTargetAtTime(.8*level*level,t,.3);
+};
+setSound=on => { soundSwitch(on); pondVolume(level); };
 setInterval(() => {
   reportWindow();
   const text=JSON.stringify(settingsNow());

@@ -7,6 +7,8 @@ NOTES ?= ../notes
 validate:
 	node --check extension/extension.js
 	node --check extension/taskbar.js
+	node --check extension/power.js
+	node --check extension/prefs.js
 	node --check extension/renderer/renderer.js
 	glib-compile-schemas --strict --dry-run extension/schemas
 
@@ -16,7 +18,7 @@ page:
 
 pack: validate
 	mkdir -p dist
-	gnome-extensions pack --force --out-dir=dist --extra-source=icons --extra-source=renderer --extra-source=taskbar.js extension
+	gnome-extensions pack --force --out-dir=dist --extra-source=icons --extra-source=renderer --extra-source=taskbar.js --extra-source=power.js extension
 	unzip -t $(ZIP)
 
 install: pack

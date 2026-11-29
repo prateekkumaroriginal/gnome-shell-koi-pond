@@ -22,11 +22,26 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
   so you get both.
 - The pond pauses while the desktop can't be seen: a maximized or fullscreen window, the Activities
   overview, or the lock screen.
-- It runs at 30 fps on battery and 60 fps on mains power.
+- It runs at 30 fps on battery and 60 fps on mains power, unless the settings say otherwise.
 - A **Koi pond** toggle in Quick Settings turns it on and off. It starts at login. The toggle's menu
   has **Follow the time of day**, **Rain** and **Sound**, the same settings as the Pond window, kept
   across restarts. It also has **Pond taskbar instead of the dock**: switch that off and the taskbar
   goes and the dock comes back.
+
+## Settings
+
+The settings window opens from **Pond settings** in the Quick Settings toggle's menu, with a
+right-click on the taskbar's fish button, from the Extensions app, or with
+`gnome-extensions prefs koi-pond@prateekkumaroriginal.github.io`. Changes show straight away.
+
+- **Pond**: the pond on or off; the light (one time of day, your clock, or a timelapse) and the
+  time of day to hold; rain; sound and its volume.
+- **Power**: whether the pond runs on battery and when plugged in, each with its own frame rate
+  (60, 30 or 15), and whether it runs in each of the system's power modes (Power Saver, Balanced,
+  Performance). The pond runs only while the power source and the power mode both allow it. The rest
+  of the time it is stopped and the normal wallpaper shows; the Quick Settings toggle says why.
+- **Taskbar**: the pond's taskbar on or off, and when it hides: under windows, always (until the
+  pointer rests on the bottom edge), or never (windows then keep clear of it).
 
 Built for GNOME 46 on Wayland (Ubuntu 24.04).
 
@@ -62,6 +77,9 @@ enabled after that, run `gnome-extensions enable koi-pond@prateekkumaroriginal.g
 - The renderer reads UPower's `OnBattery` itself and caps the frame rate. It also reads and writes
   the extension's settings for the sky, the rain and the sound. The page reaches it through a
   WebKit script message.
+- `extension/prefs.js` is the settings window. `extension/power.js` reads the power source from
+  UPower and the power mode from power-profiles-daemon for both the window and the extension, which
+  stops the renderer while the settings don't allow the pond to run.
 - WebKit's bubblewrap sandbox can't start on Ubuntu 24.04 without an AppArmor profile, so the
   renderer runs without it. The page is a single local file with no network requests, and
   navigation away from it is blocked.

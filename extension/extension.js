@@ -9,6 +9,9 @@
 // The pond's taskbar (taskbar.js) is the shell's own and takes the dock's place, so while it is on
 // the extension keeps the dock extension switched off.
 //
+// The pond's settings (prefs.js) say when it may run: on battery, plugged in, and in which of the
+// system's power modes. While it may not, the renderer is stopped and the normal wallpaper shows.
+//
 // The taskbar's fish button opens the Pond window, which is part of the wallpaper's page and so would
 // be hidden by any app in front of it. While it is open the extension shows that piece of the wallpaper
 // again above the apps (the "lift") and forwards the pointer over it like it does over bare desktop.
@@ -26,6 +29,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as QuickSettings from 'resource:///org/gnome/shell/ui/quickSettings.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {POWER_KEYS, Power} from './power.js';
 import {BAR_TOP, Taskbar} from './taskbar.js';
 
 const POINTER_INTERVAL_MS = 16;
@@ -68,6 +72,11 @@ class PondToggle extends QuickSettings.QuickMenuToggle {
             settings.connectObject(`changed::${key}`, () => item.setToggleState(settings.get_boolean(key)), this);
             this.menu.addMenuItem(item);
         }
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        this.menu.addAction('Pond settings', () => {
+            Main.panel.closeQuickSettings();
+            extension.openPreferences();
+        });
     }
 
     destroy() {
@@ -108,7 +117,18 @@ export default class KoiPondExtension extends Extension {
             'changed::taskbar', () => {
                 this._syncDock(true);
                 this._syncTaskbar();
-            }, this);
+            },
+            'changed::taskbar-hide', () => {
+                this._taskbar?.destroy();
+                this._taskbar = null;
+                this._syncTaskbar();
+            },
+            ...POWER_KEYS.flatMap(key => [`changed::${key}`, () => this._sync()]), this);
+        // The shell's own start-up is waited for below.
+        this._power = new Power(() => {
+            if (!Main.layoutManager._startingUp)
+                this._sync();
+        });
         Main.layoutManager.connectObject('monitors-changed', () => this._restart(), this);
         Main.overview.connectObject(
             'showing', () => {
@@ -141,6 +161,8 @@ export default class KoiPondExtension extends Extension {
         this._dockId = null;
         this._taskbar?.destroy();
         this._taskbar = null;
+        this._power.destroy();
+        this._power = null;
         this._stop();
         for (const object of [this._settings, Main.layoutManager, Main.overview, Main.sessionMode,
             global.display, global.window_manager, global.workspace_manager])
@@ -156,7 +178,12 @@ export default class KoiPondExtension extends Extension {
         if (Main.sessionMode.isLocked)
             this._send({pond: null});
         this._syncTaskbar();
-        if (this._settings.get_boolean('enabled'))
+        // Not before it is known whether the pond may run: it would start only to stop again.
+        if (!this._power.ready)
+            return;
+        const enabled = this._settings.get_boolean('enabled'), rest = this._power.rest(this._settings);
+        this._indicator.toggle.subtitle = enabled ? rest : null;
+        if (enabled && !rest)
             this._start();
         else
             this._stop();
@@ -167,7 +194,10 @@ export default class KoiPondExtension extends Extension {
     _syncTaskbar() {
         const wanted = this._settings.get_boolean('taskbar') && !Main.sessionMode.isLocked;
         if (wanted && !this._taskbar) {
-            this._taskbar = new Taskbar(this, {toggleWindow: x => this._togglePondWindow(x)});
+            this._taskbar = new Taskbar(this, {
+                toggleWindow: x => this._togglePondWindow(x),
+                openSettings: () => this.openPreferences(),
+            }, this._settings.get_string('taskbar-hide'));
             this._taskbar.setPondOpen(Boolean(this._lift));
         } else if (!wanted && this._taskbar) {
             this._taskbar.destroy();
@@ -271,11 +301,14 @@ export default class KoiPondExtension extends Extension {
     }
 
     // The fish button: open or close the Pond window just above the taskbar, centred on the button.
-    // With the pond switched off there is nothing to open, so the button switches it on.
+    // With the pond switched off there is nothing to open, so the button switches it on; and while the
+    // pond is kept off by the power settings, it opens those.
     _togglePondWindow(x) {
         const m = this._monitor;
         if (!this._settings.get_boolean('enabled'))
             this._settings.set_boolean('enabled', true);
+        else if (this._power.rest(this._settings))
+            this.openPreferences();
         else if (this._window && m)
             this._send({pond: [(x - m.x) / m.width, (BAR_TOP + 10) * St.ThemeContext.get_for_stage(global.stage).scale_factor / m.height]});
     }

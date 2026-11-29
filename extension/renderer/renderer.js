@@ -10,9 +10,10 @@
 //                         fractions of the window. {"pond":null} closes it.
 // It prints "ready" on stdout once the water has drawn, and "window X Y W H PAGEWIDTH" (or just
 // "window") whenever the Pond window opens, moves or closes, in page pixels.
-// The renderer itself watches UPower and caps the pond at 30 fps on battery, 60 fps on mains. It also
-// reads the extension's own settings for the sky (an hour to hold, the real clock, or a timelapse),
-// the rain and the sound, and writes them when they are changed in the Pond window.
+// The renderer itself watches UPower and caps the pond's frame rate, by default at 30 fps on battery
+// and 60 fps on mains. It also reads the extension's own settings for those two rates, the sky (an
+// hour to hold, the real clock, or a timelapse), the rain, the sound and its volume, and writes the
+// ones that are changed in the Pond window.
 // It exits when stdin closes, so it never outlives the extension.
 
 import GLib from 'gi://GLib';
@@ -33,7 +34,10 @@ const pageUri = GLib.filename_to_uri(GLib.build_filenamev([here, 'pond.html']), 
 
 const debug = Boolean(GLib.getenv('KOI_POND_DEBUG'));
 let view = null, loaded = false;
-const state = {pause: false, fps: 60, followClock: false, timelapse: false, hour: 10.4, rain: false, sound: false};
+const state = {
+    pause: false, onBattery: false, fps: {battery: 30, plugged: 60},
+    followClock: false, timelapse: false, hour: 10.4, rain: false, sound: false, volume: 1,
+};
 
 function run(script) {
     if (view && loaded)
@@ -43,7 +47,7 @@ function run(script) {
 // Debug aid: print whether WebGL came up, every few seconds.
 function report() {
     view.evaluate_javascript(
-        "JSON.stringify({ready:document.querySelector('.water').dataset.ready,fallback:document.querySelector('#desktop').dataset.fallback,size:[innerWidth,innerHeight,devicePixelRatio],gl:pondGL.renderer,programs:!!pondGL.programs,startMs:pondGL.compileMs,rate:Math.round(frameRate),vis:document.visibilityState,paused:loop.paused,fps:loop.fpsCap,sky:[sky.mode,+sky.hour.toFixed(1),sky.rain],sound:[audio.on,audio.ctx&&audio.ctx.state],win:win.hidden?null:win.dataset.app,pellets:pond.pellets.length,stones:pond.stones.length,fed:pond.fed,flee:pond.school.map(k=>+k.flee.toFixed(2)),stick:!!pond.stick,fish:pond.school.map(k=>[k.x|0,k.y|0])})",
+        "JSON.stringify({ready:document.querySelector('.water').dataset.ready,fallback:document.querySelector('#desktop').dataset.fallback,size:[innerWidth,innerHeight,devicePixelRatio],gl:pondGL.renderer,programs:!!pondGL.programs,startMs:pondGL.compileMs,rate:Math.round(frameRate),vis:document.visibilityState,paused:loop.paused,fps:loop.fpsCap,sky:[sky.mode,+sky.hour.toFixed(1),sky.rain],sound:[audio.on,audio.ctx&&audio.ctx.state,audio.master&&+audio.master.gain.value.toFixed(3)],win:win.hidden?null:win.dataset.app,pellets:pond.pellets.length,stones:pond.stones.length,fed:pond.fed,flee:pond.school.map(k=>+k.flee.toFixed(2)),stick:!!pond.stick,fish:pond.school.map(k=>[k.x|0,k.y|0])})",
         -1, null, null, null, (source, result) => {
             try {
                 print(`koi-pond: ${source.evaluate_javascript_finish(result).to_string()}`);
@@ -79,7 +83,8 @@ function reportWhenReady() {
 }
 
 function applyState() {
-    run(`pondPause(${state.pause});pondFps(${state.fps});` +
+    run(`pondPause(${state.pause});pondFps(${state.onBattery ? state.fps.battery : state.fps.plugged});` +
+        `pondVolume(${state.volume});` +
         `pondSettings(${state.followClock},${state.timelapse},${state.hour},${state.rain},${state.sound})`);
 }
 
@@ -138,8 +143,7 @@ function watchBattery() {
                 return;
             }
             const update = () => {
-                const onBattery = proxy.get_cached_property('OnBattery')?.unpack() ?? false;
-                state.fps = onBattery ? 30 : 60;
+                state.onBattery = proxy.get_cached_property('OnBattery')?.unpack() ?? false;
                 applyState();
             };
             proxy.connect('g-properties-changed', update);
@@ -156,7 +160,8 @@ function watchSettings() {
             GLib.build_filenamev([GLib.path_get_dirname(here), 'schemas']),
             Gio.SettingsSchemaSource.get_default(), false);
         const schema = source.lookup('org.gnome.shell.extensions.koi-pond', false);
-        if (!['follow-clock', 'timelapse', 'hour', 'rain', 'sound'].every(key => schema?.has_key(key)))
+        if (!['follow-clock', 'timelapse', 'hour', 'rain', 'sound', 'volume', 'battery-fps', 'plugged-in-fps']
+            .every(key => schema?.has_key(key)))
             return;
         settings = new Gio.Settings({settings_schema: schema});
     } catch (error) {
@@ -170,6 +175,8 @@ function watchSettings() {
         state.hour = settings.get_double('hour');
         state.rain = settings.get_boolean('rain');
         state.sound = settings.get_boolean('sound');
+        state.volume = settings.get_double('volume');
+        state.fps = {battery: settings.get_int('battery-fps'), plugged: settings.get_int('plugged-in-fps')};
         applyState();
     };
     settings.connect('changed', update);

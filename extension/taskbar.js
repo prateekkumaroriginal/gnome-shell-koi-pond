@@ -5,7 +5,8 @@
 //   Apps | pinned and running apps | Pond
 //
 // It stays in view over bare desktop and in the overview. Where a window reaches into its place it
-// slides away, and comes back while the pointer rests on the bottom edge of the screen.
+// slides away, and comes back while the pointer rests on the bottom edge of the screen. It can also be
+// set to hide always, or never: then it keeps a strip of the screen to itself, like a dock.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -30,10 +31,13 @@ const SLIDE_MS = 180;
 const WINDOW_TYPES = [Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG, Meta.WindowType.UTILITY];
 
 export class Taskbar {
-    // `pond` is what the fish button asks of the wallpaper: {toggleWindow(x)}, x being the button's centre.
-    constructor(extension, pond) {
+    // `pond` is what the fish button asks of the wallpaper: {toggleWindow(x), openSettings()}, x being
+    // the button's centre. `hide` is when the bar hides: 'windows' (where a window is in its place),
+    // 'always' or 'never'.
+    constructor(extension, pond, hide = 'windows') {
         this._path = extension.path;
         this._pond = pond;
+        this._hide = hide;
         this._appSystem = Shell.AppSystem.get_default();
         this._tracker = Shell.WindowTracker.get_default();
         this._favorites = AppFavorites.getAppFavorites();
@@ -59,9 +63,12 @@ export class Taskbar {
         this._bar.add_child(this._button(this._glyph('start'), 'Apps', () => this._toggleApps()));
         this._appBox = new St.BoxLayout({style_class: 'koi-apps'});
         this._bar.add_child(this._appBox);
-        this._pondButton = this._button(this._glyph('pond'), 'Pond', () => {
+        this._pondButton = this._button(this._glyph('pond'), 'Pond', which => {
             const [x] = this._pondButton.get_transformed_position();
-            this._pond.toggleWindow(x + this._pondButton.get_transformed_size()[0] / 2);
+            if (which === 3)
+                this._pond.openSettings();
+            else
+                this._pond.toggleWindow(x + this._pondButton.get_transformed_size()[0] / 2);
         });
         this._bar.add_child(this._pondButton);
 
@@ -94,7 +101,7 @@ export class Taskbar {
         this._bar.connect('notify::width', check);
         this._edge.connect('notify::hover', () => this._syncHot());
 
-        Main.layoutManager.addChrome(this._strip, {trackFullscreen: true});
+        Main.layoutManager.addChrome(this._strip, {trackFullscreen: true, affectsStruts: hide === 'never'});
         Main.layoutManager.addChrome(this._edge, {trackFullscreen: true});
         this._place();
         this._syncApps();
@@ -220,11 +227,17 @@ export class Taskbar {
         });
     }
 
-    // Whether a window on this workspace reaches into the bar's place.
+    // Whether a window on this workspace reaches into the bar's place. Set to hide always, the bar
+    // behaves as if one did; set to never, windows are kept clear of it.
     _checkCovered() {
         const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor)
             return;
+        if (this._hide !== 'windows') {
+            this._covered = this._hide === 'always';
+            this._syncShown();
+            return;
+        }
         const scale = this._theme.scale_factor;
         const [, width] = this._bar.get_preferred_width(-1);
         const place = new Mtk.Rectangle({
