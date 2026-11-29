@@ -12,7 +12,7 @@ validate:
 	node --check extension/renderer/renderer.js
 	glib-compile-schemas --strict --dry-run extension/schemas
 
-# Rebuild the wallpaper page and the taskbar's glyphs from the pond sources in the notes repo.
+# Rebuild the wallpaper page and the fish button's glyph from the pond sources in the notes repo.
 page:
 	python3 scripts/build-page.py $(NOTES)/fable-pond extension/renderer/pond.html extension/icons
 

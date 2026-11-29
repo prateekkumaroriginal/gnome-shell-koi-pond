@@ -9,8 +9,8 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
 - Drag a lily pad to move it, or click one to rock it. Click a fish three times quickly to scare it
   away. Dragging across open water leaves a wake without dropping food.
 - A middle click drops a pebble.
-- The pond's taskbar takes the dock's place: a pill floating at the bottom of the screen with the
-  app grid, your pinned and running apps, and the fish button. Click an app to start it or bring it
+- The pond's taskbar takes the dock's place: a pill floating at the bottom of the screen with
+  your pinned and running apps and the fish button. Click an app to start it or bring it
   forward, click it again to minimize it, middle-click for a new window, right-click for its menu.
   While the taskbar is on, the Ubuntu dock is switched off and the overview's own dash is hidden.
 - The taskbar stays in view over bare desktop and in the overview. Where a window reaches into its
@@ -89,7 +89,7 @@ enabled after that, run `gnome-extensions enable koi-pond@prateekkumaroriginal.g
 `pond.html` is built from the pond's sources in the `fable-pond` folder of the
 [notes repo](https://github.com/prateekkumaroriginal/notes). The build takes the pond's own parts
 (simulation, shaders, rendering, sound, pointer handling, frame loop, windows) and adds
-`scripts/bridge.js`, through which the renderer drives the page. The same step cuts the taskbar's glyphs out of the
+`scripts/bridge.js`, through which the renderer drives the page. The same step cuts the fish button's glyph out of the
 page's icon sheet into `extension/icons`.
 
 ```sh

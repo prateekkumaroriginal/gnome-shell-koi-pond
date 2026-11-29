@@ -4,7 +4,7 @@
 The wallpaper is the first Fable pond (https://notes.prateekkumar.site/fable-pond-1). It takes the pond's
 own source parts as they are and adds bridge.js, through which the renderer drives the page with the
 pointer the shell extension forwards. The page's Pond window is used as it is. Its taskbar is not: the
-shell draws its own copy (extension/taskbar.js), and this script also cuts that taskbar's glyphs out of
+shell draws its own copy (extension/taskbar.js), and this script also cuts the glyph of its fish button out of
 the page's icon sheet.
 
 Usage: scripts/build-page.py path/to/notes/fable-pond extension/renderer/pond.html extension/icons
@@ -51,10 +51,10 @@ assert 'fonts.googleapis' not in page
 out.write_text(page)
 print(f'{out}: {len(page)//1024} KB')
 
-# The taskbar's glyphs, as files the shell can load. The shell would recolour a symbolic icon by filling
+# The fish button's glyph, as a file the shell can load. The shell would recolour a symbolic icon by filling
 # every shape, which ruins a line drawing, so these carry the taskbar's own ink colour instead.
 sheet = read('assets/symbols.svg')
-for symbol, name in [('layout-grid', 'start'), ('fish', 'pond')]:
+for symbol, name in [('fish', 'pond')]:
     shapes = re.search(rf'<symbol id="i-{symbol}" viewBox="0 0 24 24">(.*?)</symbol>', sheet, re.S).group(1).strip()
     (icons / f'bar-{name}.svg').write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" '

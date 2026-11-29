@@ -2,7 +2,7 @@
 // place: a pill floating at the bottom of the primary monitor, styled after the taskbar on the pond's
 // web page (see stylesheet.css).
 //
-//   Apps | pinned and running apps | Pond
+//   pinned and running apps | Pond
 //
 // It stays in view over bare desktop and in the overview. Where a window reaches into its place it
 // slides away, and comes back while the pointer rests on the bottom edge of the screen. It can also be
@@ -60,7 +60,6 @@ export class Taskbar {
         this._tip = new St.Label({style_class: 'koi-tip', visible: false});
         Main.uiGroup.add_child(this._tip);
 
-        this._bar.add_child(this._button(this._glyph('start'), 'Apps', () => this._toggleApps()));
         this._appBox = new St.BoxLayout({style_class: 'koi-apps'});
         this._bar.add_child(this._appBox);
         this._pondButton = this._button(this._glyph('pond'), 'Pond', which => {
@@ -206,13 +205,6 @@ export class Taskbar {
             GLib.Source.remove(this._tipId);
         this._tipId = 0;
         this._tip.hide();
-    }
-
-    _toggleApps() {
-        if (Main.overview.visible && Main.overview.dash.showAppsButton.checked)
-            Main.overview.hide();
-        else
-            Main.overview.showApps();
     }
 
     // ---- Showing and hiding ----
