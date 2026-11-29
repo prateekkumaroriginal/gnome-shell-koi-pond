@@ -89,5 +89,15 @@
       <summary>When the taskbar hides</summary>
       <description>"windows": where a window is in its place. "always": until the pointer rests on the bottom edge of the screen. "never": it stays, and windows keep clear of it.</description>
     </key>
+    <key name="taskbar-reorder" type="b">
+      <default>true</default>
+      <summary>Drag apps to reorder them</summary>
+      <description>Whether the apps on the taskbar can be dragged into another order.</description>
+    </key>
+    <key name="desktop-selection" type="b">
+      <default>true</default>
+      <summary>Selection rectangle on the desktop</summary>
+      <description>Whether the desktop icons' selection rectangle shows while dragging across the desktop. Switched off, the rectangle is hidden; icons the drag crosses are still selected.</description>
+    </key>
   </schema>
 </schemalist>

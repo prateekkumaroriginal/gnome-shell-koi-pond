@@ -20,8 +20,9 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
   my clock**, **Timelapse**, **Rain**, **Sound** and **Feed koi**. It shows above whatever apps are
   open.
 - Desktop icons keep working. The pond sits underneath them and the extension forwards the pointer,
-  so you get both. The selection rectangle that the desktop icons draw for a drag is hidden, since a
-  drag across the water is the pond's. Icons the drag crosses are still selected.
+  so you get both. A drag across the water is the pond's, so the selection rectangle that the
+  desktop icons draw for it can be switched off in the settings. Icons the drag crosses are still
+  selected.
 - The pond pauses while the desktop can't be seen: a maximized or fullscreen window, the Activities
   overview, or the lock screen.
 - It runs at 30 fps on battery and 60 fps on mains power, unless the settings say otherwise.
@@ -37,13 +38,15 @@ right-click on the taskbar's fish button, from the Extensions app, or with
 `gnome-extensions prefs koi-pond@prateekkumaroriginal.github.io`. Changes show straight away.
 
 - **Pond**: the pond on or off; the light (one time of day, your clock, or a timelapse) and the
-  time of day to hold; rain; sound and its volume.
+  time of day to hold; rain; sound and its volume; and whether the desktop icons' selection
+  rectangle shows while you drag across the desktop.
 - **Power**: whether the pond runs on battery and when plugged in, each with its own frame rate
   (60, 30 or 15), and whether it runs in each of the system's power modes (Power Saver, Balanced,
   Performance). The pond runs only while the power source and the power mode both allow it. The rest
   of the time it is stopped and the normal wallpaper shows; the Quick Settings toggle says why.
 - **Taskbar**: the pond's taskbar on or off, and when it hides: under windows, always (until the
-  pointer rests on the bottom edge), or never (windows then keep clear of it).
+  pointer rests on the bottom edge), or never (windows then keep clear of it); and whether its apps
+  can be dragged into another order.
 
 Built for GNOME 46 on Wayland (Ubuntu 24.04).
 
@@ -80,7 +83,8 @@ enabled after that, run `gnome-extensions enable koi-pond@prateekkumaroriginal.g
   the extension's settings for the sky, the rain and the sound. The page reaches it through a
   WebKit script message.
 - The desktop icons window still gets every drag, so its selection rectangle is taken out of its
-  picture by a shader for as long as a drag that began on the desktop lasts.
+  picture by a shader for as long as a drag that began on the desktop lasts, when the settings say
+  to hide it.
 - `extension/prefs.js` is the settings window. `extension/power.js` reads the power source from
   UPower and the power mode from power-profiles-daemon for both the window and the extension, which
   stops the renderer while the settings don't allow the pond to run.

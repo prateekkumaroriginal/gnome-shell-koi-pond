@@ -7,7 +7,8 @@
 // It also pauses the pond whenever the desktop can't be seen.
 //
 // A drag across the desktop is the pond's: it leaves a wake or moves a lily pad. The desktop icons
-// window answers the same drag with a selection rectangle, which is hidden while the drag lasts.
+// window answers the same drag with a selection rectangle, which the settings can hide while the
+// drag lasts.
 //
 // The pond's taskbar (taskbar.js) is the shell's own and takes the dock's place, so while it is on
 // the extension keeps the dock extension switched off.
@@ -232,7 +233,7 @@ export default class KoiPondExtension extends Extension {
             this._taskbar = new Taskbar(this, {
                 toggleWindow: x => this._togglePondWindow(x),
                 openSettings: () => this.openPreferences(),
-            }, this._settings.get_string('taskbar-hide'));
+            }, this._settings);
             this._taskbar.setPondOpen(Boolean(this._lift));
         } else if (!wanted && this._taskbar) {
             this._taskbar.destroy();
@@ -579,7 +580,7 @@ export default class KoiPondExtension extends Extension {
         // A press decides whether this is a pond gesture; a drag that started on a window never is.
         if (down && !last.down) {
             this._dragging = inside && this._overDesktop(x, y);
-            if (this._dragging)
+            if (this._dragging && !this._settings.get_boolean('desktop-selection'))
                 this._hideSelection(true);
         }
         if (this._dragging || (!down && inside && this._overDesktop(x, y))) {

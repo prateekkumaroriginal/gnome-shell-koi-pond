@@ -5,6 +5,7 @@
 //   pinned and running apps | Pond
 //
 // The apps can be dragged into another order: pinned ones among the pinned, the rest among the rest.
+// The settings can switch that off.
 //
 // It stays in view over bare desktop and in the overview. Where a window reaches into its place it
 // slides away, and comes back while the pointer rests on the bottom edge of the screen. It can also be
@@ -36,12 +37,14 @@ const WINDOW_TYPES = [Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.Windo
 
 export class Taskbar {
     // `pond` is what the fish button asks of the wallpaper: {toggleWindow(x), openSettings()}, x being
-    // the button's centre. `hide` is when the bar hides: 'windows' (where a window is in its place),
-    // 'always' or 'never'.
-    constructor(extension, pond, hide = 'windows') {
+    // the button's centre. From `settings` it takes when the bar hides, 'windows' (where a window is in
+    // its place), 'always' or 'never', which holds for as long as the bar lives; and whether apps can
+    // be dragged into another order, which it looks up each time.
+    constructor(extension, pond, settings) {
         this._path = extension.path;
         this._pond = pond;
-        this._hide = hide;
+        this._settings = settings;
+        this._hide = settings.get_string('taskbar-hide');
         this._appSystem = Shell.AppSystem.get_default();
         this._tracker = Shell.WindowTracker.get_default();
         this._favorites = AppFavorites.getAppFavorites();
@@ -104,7 +107,7 @@ export class Taskbar {
         this._bar.connect('notify::width', check);
         this._edge.connect('notify::hover', () => this._syncHot());
 
-        Main.layoutManager.addChrome(this._strip, {trackFullscreen: true, affectsStruts: hide === 'never'});
+        Main.layoutManager.addChrome(this._strip, {trackFullscreen: true, affectsStruts: this._hide === 'never'});
         Main.layoutManager.addChrome(this._edge, {trackFullscreen: true});
         this._place();
         this._syncApps();
@@ -400,6 +403,8 @@ export class Taskbar {
         if (press?.item !== item)
             return Clutter.EVENT_PROPAGATE;
         if (!(event.get_state() & Clutter.ModifierType.BUTTON1_MASK)) {
+            this._press = null;
+        } else if (!this._settings.get_boolean('taskbar-reorder')) {
             this._press = null;
         } else if (Math.abs(x - press.x) > DRAG_THRESHOLD * this._theme.scale_factor) {
             this._startDrag(item, press.x);

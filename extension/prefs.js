@@ -1,9 +1,10 @@
 // The pond's settings window. It opens from the Extensions app, from "Pond settings" in the Quick
 // Settings menu of the Koi pond toggle, and with a right-click on the taskbar's fish button.
 //
-//   Pond      on or off, the sky, the rain and the sound: what the Pond window on the desktop has too
+//   Pond      on or off, the sky, the rain and the sound: what the Pond window on the desktop has too,
+//             and the desktop icons' selection rectangle
 //   Power     whether it runs on battery, plugged in, and in each of the system's power modes
-//   Taskbar   the pond's taskbar and when it hides
+//   Taskbar   the pond's taskbar, when it hides, and dragging its apps into another order
 //
 // Everything is kept in the extension's settings, which the extension and the renderer both watch, so
 // a change here shows on the desktop straight away.
@@ -115,6 +116,9 @@ export default class KoiPondPreferences extends ExtensionPreferences {
             flip('sound', 'Sound', 'Water, breeze, rain, crickets and splashes'),
             volume,
         ]);
+        group(pond, 'Desktop', '', [
+            flip('desktop-selection', 'Selection rectangle', 'Show it while dragging across the desktop'),
+        ]);
         window.add(pond);
 
         // ---- Power ----
@@ -161,8 +165,10 @@ export default class KoiPondPreferences extends ExtensionPreferences {
         const hide = pick('Hide the taskbar', '', ['Under windows', 'Always', 'Never'], ['taskbar-hide'],
             () => HIDES.indexOf(settings.get_string('taskbar-hide')), which => settings.set_string('taskbar-hide', HIDES[which]));
         settings.bind('taskbar', hide, 'sensitive', Gio.SettingsBindFlags.GET);
+        const reorder = flip('taskbar-reorder', 'Drag apps to reorder them', 'Pinned apps among the pinned, running ones among the rest');
+        settings.bind('taskbar', reorder, 'sensitive', Gio.SettingsBindFlags.GET);
         group(taskbar, '', 'A hidden taskbar comes back while the pointer rests on the bottom edge of the screen. Set to hide under windows, it goes only where a window reaches into its place.',
-            [flip('taskbar', 'Pond taskbar', 'In place of the dock, with your pinned and running apps'), hide]);
+            [flip('taskbar', 'Pond taskbar', 'In place of the dock, with your pinned and running apps'), hide, reorder]);
         window.add(taskbar);
 
         window.connect('close-request', () => {
