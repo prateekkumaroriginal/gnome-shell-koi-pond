@@ -12,6 +12,7 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
 - The pond's taskbar takes the dock's place: a pill floating at the bottom of the screen with
   your pinned and running apps and the fish button. Click an app to start it or bring it
   forward, click it again to minimize it, middle-click for a new window, right-click for its menu.
+  Drag an app sideways to move it: pinned apps among the pinned, running ones among the rest.
   While the taskbar is on, the Ubuntu dock is switched off and the overview's own dash is hidden.
 - The taskbar stays in view over bare desktop and in the overview. Where a window reaches into its
   place it slides away; rest the pointer on the bottom edge of the screen to bring it back.
@@ -19,7 +20,8 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
   my clock**, **Timelapse**, **Rain**, **Sound** and **Feed koi**. It shows above whatever apps are
   open.
 - Desktop icons keep working. The pond sits underneath them and the extension forwards the pointer,
-  so you get both.
+  so you get both. The selection rectangle that the desktop icons draw for a drag is hidden, since a
+  drag across the water is the pond's. Icons the drag crosses are still selected.
 - The pond pauses while the desktop can't be seen: a maximized or fullscreen window, the Activities
   overview, or the lock screen.
 - It runs at 30 fps on battery and 60 fps on mains power, unless the settings say otherwise.
@@ -77,6 +79,8 @@ enabled after that, run `gnome-extensions enable koi-pond@prateekkumaroriginal.g
 - The renderer reads UPower's `OnBattery` itself and caps the frame rate. It also reads and writes
   the extension's settings for the sky, the rain and the sound. The page reaches it through a
   WebKit script message.
+- The desktop icons window still gets every drag, so its selection rectangle is taken out of its
+  picture by a shader for as long as a drag that began on the desktop lasts.
 - `extension/prefs.js` is the settings window. `extension/power.js` reads the power source from
   UPower and the power mode from power-profiles-daemon for both the window and the extension, which
   stops the renderer while the settings don't allow the pond to run.
@@ -89,7 +93,7 @@ enabled after that, run `gnome-extensions enable koi-pond@prateekkumaroriginal.g
 `pond.html` is built from the pond's sources in the `fable-pond` folder of the
 [notes repo](https://github.com/prateekkumaroriginal/notes). The build takes the pond's own parts
 (simulation, shaders, rendering, sound, pointer handling, frame loop, windows) and adds
-`scripts/bridge.js`, through which the renderer drives the page. The same step cuts the fish button's glyph out of the
+`scripts/bridge.js`, through which the renderer drives the page. The same step cuts the fish button's glyph, and the Quick Settings icon made from it (`scripts/outline.py`), out of the
 page's icon sheet into `extension/icons`.
 
 ```sh

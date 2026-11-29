@@ -6,6 +6,9 @@
 // watches the pointer itself and forwards it to the renderer whenever it is over bare desktop.
 // It also pauses the pond whenever the desktop can't be seen.
 //
+// A drag across the desktop is the pond's: it leaves a wake or moves a lily pad. The desktop icons
+// window answers the same drag with a selection rectangle, which is hidden while the drag lasts.
+//
 // The pond's taskbar (taskbar.js) is the shell's own and takes the dock's place, so while it is on
 // the extension keeps the dock extension switched off.
 //
@@ -35,6 +38,7 @@ import {BAR_TOP, Taskbar} from './taskbar.js';
 const POINTER_INTERVAL_MS = 16;
 const COVER_INTERVAL_MS = 500;
 const STOP_GRACE_MS = 3000;
+const SELECTION_LINGER_MS = 250;   // how long after a drag the selection rectangle stays hidden
 const DOCKS = ['ubuntu-dock@ubuntu.com', 'dash-to-dock@micxgx.gmail.com'];
 const encoder = new TextEncoder();
 
@@ -53,6 +57,37 @@ class KoiRoundCorners extends Shell.GLSLEffect {
     setShape(width, height, radius) {
         this.set_uniform_float(this.get_uniform_location('size'), 2, [width, height]);
         this.set_uniform_float(this.get_uniform_location('radius'), 1, [radius]);
+    }
+});
+
+// Takes the desktop icons' selection rectangle out of their window's picture. The rectangle is a flat
+// fill at 60% opacity with a solid border of the same colour, so a pixel goes if enough of the pixels
+// around it are that fill and it has their colour. The highlight behind a selected icon is the same
+// fill and goes too; the icons and their names stay. `pixel` is one pixel in texture coordinates.
+const NoSelection = GObject.registerClass(
+class KoiNoSelection extends Shell.GLSLEffect {
+    vfunc_build_pipeline() {
+        this.add_glsl_snippet(Shell.SnippetHook.FRAGMENT,
+            'uniform vec2 pixel;\n',
+            `vec2 at = cogl_tex_coord_in[0].st;
+             vec4 here = texture2D(cogl_sampler0, at);
+             if (here.a > 0.01) {
+                 float fills = 0.0;
+                 for (int dx = -2; dx <= 2; dx++) {
+                     for (int dy = -2; dy <= 2; dy++) {
+                         vec4 near = texture2D(cogl_sampler0, at + vec2(float(dx), float(dy)) * pixel);
+                         if (abs(near.a - 0.6) < 0.02 && distance(near.rgb / 0.6 * here.a, here.rgb) < 0.04)
+                             fills += 1.0;
+                     }
+                 }
+                 if (fills >= 3.0)
+                     cogl_color_out = vec4(0.0);
+             }`,
+            false);
+    }
+
+    setSize(width, height) {
+        this.set_uniform_float(this.get_uniform_location('pixel'), 2, [1 / Math.max(1, width), 1 / Math.max(1, height)]);
     }
 });
 
@@ -392,8 +427,41 @@ export default class KoiPondExtension extends Extension {
         });
     }
 
+    // Hide the desktop icons' selection rectangle, or stop hiding it. The icons redraw a moment after
+    // the button is let go, so the hiding outlasts the drag by that moment.
+    _hideSelection(hide, atOnce = false) {
+        if (this._selectionId)
+            GLib.Source.remove(this._selectionId);
+        this._selectionId = null;
+        // Not global.get_window_actors(): the desktop icons extension keeps its window out of that.
+        const icons = global.display.list_all_windows()
+            .filter(window => window !== this._window && isDesktopWindow(window, this._window))
+            .map(window => window.get_compositor_private()).filter(Boolean);
+        if (hide) {
+            for (const actor of icons) {
+                if (actor.get_effect('koi-no-selection'))
+                    continue;
+                const effect = new NoSelection();
+                actor.add_effect_with_name('koi-no-selection', effect);
+                effect.setSize(actor.width, actor.height);
+            }
+            return;
+        }
+        const show = () => {
+            this._selectionId = null;
+            for (const window of global.display.list_all_windows())
+                window.get_compositor_private()?.remove_effect_by_name('koi-no-selection');
+            return GLib.SOURCE_REMOVE;
+        };
+        if (atOnce)
+            show();
+        else if (icons.some(actor => actor.get_effect('koi-no-selection')))
+            this._selectionId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SELECTION_LINGER_MS, show);
+    }
+
     _forget() {
         this._setLift([]);
+        this._hideSelection(false, true);
         this._window?.disconnectObject(this);
         this._window = null;
         for (const id of ['_pointerId', '_coverId']) {
@@ -492,8 +560,12 @@ export default class KoiPondExtension extends Extension {
     }
 
     _pollPointer() {
-        if (this._sentPause !== false)
+        if (this._sentPause !== false) {
+            if (this._dragging)
+                this._hideSelection(false);
+            this._dragging = false;
             return;
+        }
         const [x, y, mods] = global.get_pointer();
         const down = (mods & Clutter.ModifierType.BUTTON1_MASK) !== 0;
         const middle = (mods & Clutter.ModifierType.BUTTON2_MASK) !== 0;
@@ -505,8 +577,11 @@ export default class KoiPondExtension extends Extension {
         const m = this._monitor;
         const inside = x >= m.x && y >= m.y && x < m.x + m.width && y < m.y + m.height;
         // A press decides whether this is a pond gesture; a drag that started on a window never is.
-        if (down && !last.down)
+        if (down && !last.down) {
             this._dragging = inside && this._overDesktop(x, y);
+            if (this._dragging)
+                this._hideSelection(true);
+        }
         if (this._dragging || (!down && inside && this._overDesktop(x, y))) {
             this._send({p: [x - m.x, y - m.y, down ? 1 : 0, middle ? 1 : 0]});
             this._hovering = true;
@@ -514,8 +589,10 @@ export default class KoiPondExtension extends Extension {
             this._send({leave: true});
             this._hovering = false;
         }
-        if (!down)
+        if (!down && this._dragging) {
             this._dragging = false;
+            this._hideSelection(false);
+        }
     }
 
     _overDesktop(x, y) {

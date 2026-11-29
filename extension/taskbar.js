@@ -4,6 +4,8 @@
 //
 //   pinned and running apps | Pond
 //
+// The apps can be dragged into another order: pinned ones among the pinned, the rest among the rest.
+//
 // It stays in view over bare desktop and in the overview. Where a window reaches into its place it
 // slides away, and comes back while the pointer rests on the bottom edge of the screen. It can also be
 // set to hide always, or never: then it keeps a strip of the screen to itself, like a dock.
@@ -28,6 +30,8 @@ const TIP_DELAY_MS = 450;
 const REVEAL_DELAY_MS = 90;   // how long the pointer rests on the bottom edge before the bar comes up
 const HIDE_DELAY_MS = 350;    // how long after the pointer leaves it before it goes
 const SLIDE_MS = 180;
+const DRAG_THRESHOLD = 8;     // how far a pressed app has to move before it counts as a drag
+const SHIFT_MS = 140;         // how long an app takes to slide into a slot
 const WINDOW_TYPES = [Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG, Meta.WindowType.UTILITY];
 
 export class Taskbar {
@@ -117,6 +121,7 @@ export class Taskbar {
                 GLib.Source.remove(this[id]);
             this[id] = 0;
         }
+        this._endDrag(false);
         const dash = Main.overview.dash;
         dash.set_height(-1);
         dash.show();
@@ -178,11 +183,12 @@ export class Taskbar {
         });
         button.connect('notify::hover', () => {
             this._hideTip();
-            if (!button.hover)
+            if (!button.hover || this._drag)
                 return;
             this._tipId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TIP_DELAY_MS, () => {
                 this._tipId = 0;
-                this._showTip(button, tip);
+                if (!this._drag)
+                    this._showTip(button, tip);
                 return GLib.SOURCE_REMOVE;
             });
         });
@@ -249,7 +255,7 @@ export class Taskbar {
     // "Hot" is the bar called up by the pointer: from the moment the pointer has rested on the bottom
     // edge until a little after it has left both the edge and the bar.
     _syncHot() {
-        const over = this._bar.hover || this._edge.hover || this._openMenus > 0;
+        const over = this._bar.hover || this._edge.hover || this._openMenus > 0 || Boolean(this._drag);
         for (const id of ['_revealId', '_hideId']) {
             if (this[id])
                 GLib.Source.remove(this[id]);
@@ -297,6 +303,7 @@ export class Taskbar {
     // Pinned apps first, then whatever else is running. Buttons are kept while their app stays, so
     // nothing jumps about when another app opens or closes.
     _syncApps() {
+        this._endDrag(false);
         const pinned = this._favorites.getFavorites();
         const pinnedIds = new Set(pinned.map(app => app.get_id()));
         const running = this._appSystem.get_running();
@@ -357,7 +364,113 @@ export class Taskbar {
                 this._appMenu(item).toggle();
         });
         item.button.add_style_class_name('koi-app');
+        item.button.connect('button-press-event', (_button, event) => {
+            if (event.get_button() === Clutter.BUTTON_PRIMARY)
+                this._press = {item, x: event.get_coords()[0]};
+            return Clutter.EVENT_PROPAGATE;
+        });
+        item.button.connect('motion-event', (_button, event) => this._onAppMotion(item, event));
+        item.button.connect('button-release-event', () => {
+            this._press = null;
+            if (this._drag?.item !== item)
+                return Clutter.EVENT_PROPAGATE;
+            this._endDrag(true);
+            return Clutter.EVENT_STOP;
+        });
+        item.button.connect('destroy', () => {
+            if (this._press?.item === item)
+                this._press = null;
+            if (this._drag?.item === item) {
+                this._drag.grab.dismiss();
+                this._drag = null;
+            }
+        });
         return item;
+    }
+
+    // ---- Dragging an app to another place ----
+
+    _onAppMotion(item, event) {
+        const [x] = event.get_coords();
+        if (this._drag?.item === item) {
+            this._dragTo(x);
+            return Clutter.EVENT_STOP;
+        }
+        const press = this._press;
+        if (press?.item !== item)
+            return Clutter.EVENT_PROPAGATE;
+        if (!(event.get_state() & Clutter.ModifierType.BUTTON1_MASK)) {
+            this._press = null;
+        } else if (Math.abs(x - press.x) > DRAG_THRESHOLD * this._theme.scale_factor) {
+            this._startDrag(item, press.x);
+            this._dragTo(x);
+        }
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    // A pinned app keeps to the pinned ones and a running one to the rest: `lo` and `hi` are the first
+    // and last slot it may take. `slot` is the distance from one app to the next.
+    _startDrag(item, x) {
+        const button = item.button, children = this._appBox.get_children();
+        const index = children.indexOf(button), pinnedCount = children.length - this._unpinned.length;
+        const pinned = index < pinnedCount;
+        this._press = null;
+        this._hideTip();
+        // No click when the button is let go, and the pointer stays with the button wherever it goes.
+        button.fake_release();
+        button.add_style_class_name('koi-dragging');
+        this._drag = {
+            item, x, pinned, start: index, index,
+            lo: pinned ? 0 : pinnedCount, hi: pinned ? pinnedCount - 1 : children.length - 1,
+            slot: children.length > 1 ? Math.abs(children[1].x - children[0].x) : button.width,
+            grab: global.stage.grab(button),
+        };
+        this._syncHot();
+    }
+
+    // The app follows the pointer, and the ones it passes step aside into the slot it left.
+    _dragTo(x) {
+        const drag = this._drag, button = drag.item.button;
+        const moved = Math.max((drag.lo - drag.start) * drag.slot, Math.min((drag.hi - drag.start) * drag.slot, x - drag.x));
+        const index = drag.start + Math.round(moved / drag.slot);
+        while (index !== drag.index) {
+            const step = Math.sign(index - drag.index);
+            const other = this._appBox.get_child_at_index(drag.index + step);
+            this._appBox.set_child_at_index(button, drag.index + step);
+            other.remove_all_transitions();
+            other.translation_x += step * drag.slot;
+            other.ease({translation_x: 0, duration: SHIFT_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+            drag.index += step;
+        }
+        button.translation_x = moved - (drag.index - drag.start) * drag.slot;
+    }
+
+    // Let go: the app settles into its slot and, with `keep`, the new order is remembered. For pinned
+    // apps that is the shell's own list of pinned apps, written in one go.
+    _endDrag(keep) {
+        const drag = this._drag;
+        if (!drag)
+            return;
+        this._drag = null;
+        const button = drag.item.button, id = drag.item.app.get_id();
+        drag.grab.dismiss();
+        button.remove_style_class_name('koi-dragging');
+        button.ease({translation_x: 0, duration: SHIFT_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        this._syncHot();
+        if (!keep || drag.index === drag.start)
+            return;
+        if (drag.pinned) {
+            // The stored list can hold apps that aren't installed, so the app goes in front of the
+            // pinned app that now follows it on the bar, wherever that one is in the list.
+            const next = this._appBox.get_child_at_index(drag.index + 1);
+            const nextId = drag.index < drag.hi ? [...this._apps].find(([, other]) => other.button === next)?.[0] : null;
+            const ids = global.settings.get_strv(this._favorites.FAVORITE_APPS_KEY).filter(other => other !== id);
+            ids.splice(nextId && ids.includes(nextId) ? ids.indexOf(nextId) : ids.length, 0, id);
+            global.settings.set_strv(this._favorites.FAVORITE_APPS_KEY, ids);
+        } else {
+            this._unpinned = this._unpinned.filter(app => app !== drag.item.app);
+            this._unpinned.splice(drag.index - drag.lo, 0, drag.item.app);
+        }
     }
 
     // A click starts the app or brings it forward. On the app already in front it steps through that

@@ -27,7 +27,8 @@
 .koi-task:hover,
 .koi-task:focus,
 .koi-task:active,
-.koi-task:checked {
+.koi-task:checked,
+.koi-task.koi-dragging {
     background-color: #41785e;
 }
 

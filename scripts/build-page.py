@@ -5,11 +5,13 @@ The wallpaper is the first Fable pond (https://notes.prateekkumar.site/fable-pon
 own source parts as they are and adds bridge.js, through which the renderer drives the page with the
 pointer the shell extension forwards. The page's Pond window is used as it is. Its taskbar is not: the
 shell draws its own copy (extension/taskbar.js), and this script also cuts the glyph of its fish button out of
-the page's icon sheet.
+the page's icon sheet, once for that button and once as the symbolic icon of the Quick Settings toggle.
 
 Usage: scripts/build-page.py path/to/notes/fable-pond extension/renderer/pond.html extension/icons
 """
 import json, pathlib, re, sys
+
+from outline import outline
 
 src, out, icons = (pathlib.Path(arg) for arg in sys.argv[1:4])
 here = pathlib.Path(__file__).resolve().parent
@@ -52,10 +54,16 @@ out.write_text(page)
 print(f'{out}: {len(page)//1024} KB')
 
 # The fish button's glyph, as a file the shell can load. The shell would recolour a symbolic icon by filling
-# every shape, which ruins a line drawing, so these carry the taskbar's own ink colour instead.
+# every shape, which ruins a line drawing, so this one carries the taskbar's own ink colour instead.
 sheet = read('assets/symbols.svg')
-for symbol, name in [('fish', 'pond')]:
-    shapes = re.search(rf'<symbol id="i-{symbol}" viewBox="0 0 24 24">(.*?)</symbol>', sheet, re.S).group(1).strip()
-    (icons / f'bar-{name}.svg').write_text(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" '
-        f'stroke="#dff9ed" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">\n  {shapes}\n</svg>\n')
+shapes = re.search(r'<symbol id="i-fish" viewBox="0 0 24 24">(.*?)</symbol>', sheet, re.S).group(1).strip()
+(icons / 'bar-pond.svg').write_text(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" '
+    f'stroke="#dff9ed" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">\n  {shapes}\n</svg>\n')
+# The same fish for the Quick Settings toggle. That one does have to be symbolic, to take the colour of
+# the toggle's label, so its strokes are turned into shapes that can be filled.
+strokes = re.findall(r'<path d="([^"]+)"', shapes)
+assert len(strokes) == shapes.count('<'), 'the fish is no longer made of plain paths'
+(icons / 'koi-pond-symbolic.svg').write_text(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">'
+    f'<path fill="#2e3436" d="{outline(strokes, 2)}"/></svg>\n')
