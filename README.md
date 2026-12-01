@@ -27,6 +27,10 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
   selected.
 - The desktop's right-click menus, on bare desktop and on an icon, take the pond's look too. The
   settings can switch that off.
+- **Pond icons**, off until you switch them on in the settings, change the icons of the whole
+  system the way an icon pack does on a phone: apps, folders and kinds of file become pale mint
+  shapes with their detail cut out, on the taskbar, on the desktop, in Files and in the app grid.
+  Apps without a hand-drawn icon keep their own picture, turned into the pond's greens.
 - The pond pauses while the desktop can't be seen: a maximized or fullscreen window, the Activities
   overview, or the lock screen.
 - It runs at 30 fps on battery and 60 fps on mains power, unless the settings say otherwise.
@@ -42,8 +46,8 @@ right-click on the taskbar's fish button, from the Extensions app, or with
 `gnome-extensions prefs koi-pond@prateekkumaroriginal.github.io`. Changes show straight away.
 
 - **Pond**: the pond on or off; the light (one time of day, your clock, or a timelapse) and the
-  time of day to hold; rain; sound and its volume; and whether the desktop icons' selection
-  rectangle shows while you drag across the desktop.
+  time of day to hold; rain; sound and its volume; whether the desktop icons' selection
+  rectangle shows while you drag across the desktop; and the pond's icons for the whole system.
 - **Menus**: how solid the menus are, from 20% to 100%, shown as you change it on a sample menu over
   a piece of the pond; and whether the desktop's right-click menus take the pond's look.
 - **Power**: whether the pond runs on battery and when plugged in, each with its own frame rate
@@ -101,6 +105,14 @@ enabled after that, run `gnome-extensions enable koi-pond@prateekkumaroriginal.g
   with a shader and gives them a shadow (`extension/deskmenu.js`). The stylesheet gives the menus
   only the faintest background the settings allow, and the same shader lays the rest under them, so
   the opacity changes without the desktop icons app being restarted.
+- The pond's icons are an icon theme, `KoiPond`, which `extension/icons.js` sets up in
+  `~/.local/share/icons` and switches the desktop to. It inherits the icon theme that was in use,
+  which comes back when the setting or the extension is switched off; the folder is removed then.
+  The hand-drawn icons are in `extension/pond-icons`, written by `scripts/build-icons.py`
+  (`make pond-icons`): add a glyph and the names it goes by there. For every other installed app
+  `extension/tint-icons.js`, run as a program of its own, makes a tinted copy of the app's picture.
+  An icon theme only stands in for icons asked for by name. An app or launcher that points at a
+  picture file keeps that picture, except on the taskbar, which the extension draws itself.
 - `extension/prefs.js` is the settings window. `extension/power.js` reads the power source from
   UPower and the power mode from power-profiles-daemon for both the window and the extension, which
   stops the renderer while the settings don't allow the pond to run.

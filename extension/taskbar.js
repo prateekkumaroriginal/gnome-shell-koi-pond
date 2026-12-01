@@ -37,8 +37,8 @@ const SHIFT_MS = 140;         // how long an app takes to slide into a slot
 const WINDOW_TYPES = [Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG, Meta.WindowType.UTILITY];
 
 export class Taskbar {
-    // `pond` is what the fish button asks of the wallpaper: {toggleWindow(x), openSettings()}, x being
-    // the button's centre. From `settings` it takes when the bar hides, 'windows' (where a window is in
+    // `pond` is what the bar asks of the extension: {toggleWindow(x), openSettings()} for the fish button,
+    // x being the button's centre, and picture(app, size) for an app's icon. From `settings` it takes when the bar hides, 'windows' (where a window is in
     // its place), 'always' or 'never', which holds for as long as the bar lives; and whether apps can
     // be dragged into another order, which it looks up each time.
     constructor(extension, pond, settings) {
@@ -350,7 +350,7 @@ export class Taskbar {
 
     _appItem(app) {
         const face = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true, y_expand: true});
-        const icon = app.create_icon_texture(24);
+        const icon = this._pond.picture(app, 24);
         icon.set({x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER, x_expand: true, y_expand: true});
         const dot = new St.Widget({
             style_class: 'koi-dot',
@@ -503,7 +503,7 @@ export class Taskbar {
     // while one is open.
     _appMenu(item) {
         if (!item.menu) {
-            item.menu = new AppMenu(item.button, item.app, `${this._path}/icons`, this._settings);
+            item.menu = new AppMenu(item.button, item.app, `${this._path}/icons`, this._settings, this._pond.picture);
             item.menu.connect('open-state-changed', (_menu, open) => {
                 this._openMenus = Math.max(0, this._openMenus + (open ? 1 : -1));
                 this._syncHot();

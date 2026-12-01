@@ -109,5 +109,14 @@
       <summary>How solid the pond's menus are</summary>
       <description>The opacity of the background of an app's menu on the taskbar and of the desktop's right-click menus, from 0.2 to 1.</description>
     </key>
+    <key name="pond-icons" type="b">
+      <default>false</default>
+      <summary>Use the pond's icons everywhere</summary>
+      <description>Switches the desktop to an icon theme with the pond's own icons for apps, folders and files, and back to the earlier theme when turned off.</description>
+    </key>
+    <key name="icons-previous" type="s">
+      <default>''</default>
+      <summary>The icon theme in use before the pond's icons</summary>
+    </key>
   </schema>
 </schemalist>

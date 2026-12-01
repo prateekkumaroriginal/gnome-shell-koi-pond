@@ -23,13 +23,14 @@ const PANEL = '14, 49, 46';   // the Pond window's colour
 
 export class AppMenu extends PopupMenu.PopupMenu {
     // `icons` is the folder that holds the rows' icons, menu-*.svg. From `settings` it takes how solid
-    // its background is.
-    constructor(sourceActor, app, icons, settings) {
+    // its background is. `picture(app, size)` gives the app's own icon.
+    constructor(sourceActor, app, icons, settings, picture) {
         super(sourceActor, 0.5, St.Side.BOTTOM);
         this.actor.add_style_class_name('koi-menu');
         this._app = app;
         this._icons = icons;
         this._settings = settings;
+        this._picture = picture;
         this._favorites = AppFavorites.getAppFavorites();
         app.connectObject('windows-changed', () => {
             if (this.isOpen)
@@ -56,7 +57,7 @@ export class AppMenu extends PopupMenu.PopupMenu {
         const running = app.state === Shell.AppState.RUNNING;
 
         const head = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false, style_class: 'koi-menu-head'});
-        head.add_child(app.create_icon_texture(22));
+        head.add_child(this._picture(app, 22));
         head.add_child(new St.Label({
             text: app.get_name(), style_class: 'koi-menu-name', x_expand: true, y_align: Clutter.ActorAlign.CENTER,
         }));

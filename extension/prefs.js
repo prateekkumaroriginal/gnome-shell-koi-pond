@@ -2,7 +2,7 @@
 // Settings menu of the Koi pond toggle, and with a right-click on the taskbar's fish button.
 //
 //   Pond      on or off, the sky, the rain and the sound: what the Pond window on the desktop has too,
-//             and the desktop icons' selection rectangle
+//             the desktop icons' selection rectangle, and the pond's icons for the whole system
 //   Menus     how solid the pond's menus are, shown on a sample menu, and whether the desktop's own
 //             right-click menus take the pond's look
 //   Power     whether it runs on battery, plugged in, and in each of the system's power modes
@@ -136,6 +136,9 @@ export default class KoiPondPreferences extends ExtensionPreferences {
         ]);
         group(pond, 'Desktop', '', [
             flip('desktop-selection', 'Selection rectangle', 'Show it while dragging across the desktop'),
+        ]);
+        group(pond, 'Icons', '', [
+            flip('pond-icons', 'Pond icons', 'The pond\'s own icons for apps, folders and files, in every app. Other apps get their own picture in the pond\'s greens'),
         ]);
         window.add(pond);
 
