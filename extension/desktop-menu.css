@@ -1,0 +1,55 @@
+/* The pond's look for the right-click menus of the desktop icons (the "Desktop Icons NG" app, GTK 3).
+   That app marks its menus with the class "desktopmenu", so nothing else is touched. The extension
+   adds a line to ~/.config/gtk-3.0/gtk.css that imports this file, and takes it out again when it is
+   switched off (deskmenu.js). After the Pond window and the taskbar's app menu (stylesheet.css).
+   GTK's own frame around a menu is out of a stylesheet's reach; the shell cuts the menu to the
+   radius given here, which deskmenu.js has to know too. */
+
+menu.desktopmenu,
+menu.desktopmenu menu {
+    padding: 7px;
+    border: 1px solid rgba(165, 232, 206, 0.3);
+    border-radius: 15px;
+    background-color: rgba(14, 49, 46, 0.96);
+    color: #ecfff7;
+}
+
+menu.desktopmenu menuitem,
+menu.desktopmenu menu menuitem {
+    min-height: 20px;
+    margin: 1px 0;
+    padding: 6px 9px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    color: #ecfff7;
+}
+
+menu.desktopmenu menuitem:hover,
+menu.desktopmenu menu menuitem:hover {
+    border-color: rgba(165, 232, 206, 0.3);
+    background-color: rgba(161, 237, 202, 0.17);
+    color: #ecfff7;
+}
+
+menu.desktopmenu menuitem:disabled,
+menu.desktopmenu menu menuitem:disabled {
+    color: rgba(165, 200, 185, 0.55);
+}
+
+/* No lines between the groups: the gap does the separating. */
+menu.desktopmenu separator,
+menu.desktopmenu menu separator {
+    min-height: 0;
+    margin: 3px 0;
+    background-color: transparent;
+}
+
+menu.desktopmenu menuitem arrow,
+menu.desktopmenu menuitem check,
+menu.desktopmenu menuitem radio {
+    color: #a1edca;
+}
+
+menu.desktopmenu menuitem accelerator {
+    color: #a5c8b9;
+}

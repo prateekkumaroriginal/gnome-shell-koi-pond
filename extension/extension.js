@@ -13,6 +13,9 @@
 // The pond's taskbar (taskbar.js) is the shell's own and takes the dock's place, so while it is on
 // the extension keeps the dock extension switched off.
 //
+// The apps on the taskbar have a menu in the pond's look (appmenu.js), and the desktop's own right-click
+// menus are given the same look (deskmenu.js).
+//
 // The pond's settings (prefs.js) say when it may run: on battery, plugged in, and in which of the
 // system's power modes. While it may not, the renderer is stopped and the normal wallpaper shows.
 //
@@ -33,6 +36,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as QuickSettings from 'resource:///org/gnome/shell/ui/quickSettings.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {DesktopMenus} from './deskmenu.js';
 import {POWER_KEYS, Power} from './power.js';
 import {BAR_TOP, Taskbar} from './taskbar.js';
 
@@ -165,6 +169,7 @@ export default class KoiPondExtension extends Extension {
             if (!Main.layoutManager._startingUp)
                 this._sync();
         });
+        this._desktopMenus = new DesktopMenus(this, this._settings);
         Main.layoutManager.connectObject('monitors-changed', () => this._restart(), this);
         Main.overview.connectObject(
             'showing', () => {
@@ -199,6 +204,8 @@ export default class KoiPondExtension extends Extension {
         this._taskbar = null;
         this._power.destroy();
         this._power = null;
+        this._desktopMenus.destroy();
+        this._desktopMenus = null;
         this._stop();
         for (const object of [this._settings, Main.layoutManager, Main.overview, Main.sessionMode,
             global.display, global.window_manager, global.workspace_manager])

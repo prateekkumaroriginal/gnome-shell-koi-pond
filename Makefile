@@ -8,6 +8,8 @@ validate:
 	node --check extension/extension.js
 	node --check extension/taskbar.js
 	node --check extension/power.js
+	node --check extension/appmenu.js
+	node --check extension/deskmenu.js
 	node --check extension/prefs.js
 	node --check extension/renderer/renderer.js
 	glib-compile-schemas --strict --dry-run extension/schemas
@@ -18,7 +20,7 @@ page:
 
 pack: validate
 	mkdir -p dist
-	gnome-extensions pack --force --out-dir=dist --extra-source=icons --extra-source=renderer --extra-source=taskbar.js --extra-source=power.js extension
+	gnome-extensions pack --force --out-dir=dist --extra-source=icons --extra-source=renderer --extra-source=taskbar.js --extra-source=power.js --extra-source=appmenu.js --extra-source=deskmenu.js --extra-source=desktop-menu.css extension
 	unzip -t $(ZIP)
 
 install: pack

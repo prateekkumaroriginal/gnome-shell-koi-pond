@@ -99,5 +99,9 @@
       <summary>Selection rectangle on the desktop</summary>
       <description>Whether the desktop icons' selection rectangle shows while dragging across the desktop. Switched off, the rectangle is hidden; icons the drag crosses are still selected.</description>
     </key>
+    <key name="desktop-menus" type="b">
+      <default>true</default>
+      <summary>Give the desktop's right-click menus the pond's look</summary>
+    </key>
   </schema>
 </schemalist>

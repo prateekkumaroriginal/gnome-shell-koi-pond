@@ -22,7 +22,8 @@ import St from 'gi://St';
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import {AppMenu} from 'resource:///org/gnome/shell/ui/appMenu.js';
+
+import {AppMenu} from './appmenu.js';
 
 // The bar is 55 px tall and floats 8 px above the foot of the screen.
 export const BAR_TOP = 63;
@@ -498,12 +499,11 @@ export class Taskbar {
         Main.overview.hide();
     }
 
-    // The shell's own app menu: open windows, new window, pin or unpin, quit. The bar stays up while
-    // one is open.
+    // The app's menu: open windows, new window, pin or unpin, quit (appmenu.js). The bar stays up
+    // while one is open.
     _appMenu(item) {
         if (!item.menu) {
-            item.menu = new AppMenu(item.button, St.Side.BOTTOM, {favoritesSection: true, showSingleWindows: true});
-            item.menu.setApp(item.app);
+            item.menu = new AppMenu(item.button, item.app, `${this._path}/icons`);
             item.menu.connect('open-state-changed', (_menu, open) => {
                 this._openMenus = Math.max(0, this._openMenus + (open ? 1 : -1));
                 this._syncHot();

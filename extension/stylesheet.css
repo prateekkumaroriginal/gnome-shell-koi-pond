@@ -50,6 +50,83 @@
     font-size: 12px;
 }
 
+/* An app's menu (appmenu.js), after the Pond window: a title strip, then rows that light up under the
+   pointer. No arrow and no lines; the groups of rows stand apart instead. */
+.koi-menu {
+    -arrow-rise: 0;
+    -arrow-base: 0;
+    -boxpointer-gap: 15px;
+    min-width: 232px;
+    max-width: 340px;
+    color: #ecfff7;
+}
+
+.koi-menu .popup-menu-content {
+    padding: 0 0 7px 0;
+    spacing: 2px;
+    border: 1px solid rgba(165, 232, 206, 0.3);
+    border-radius: 15px;
+    background-color: rgba(14, 49, 46, 0.96);
+    box-shadow: 0 6px 18px rgba(3, 22, 26, 0.55);
+}
+
+.koi-menu .popup-menu-item.koi-menu-head {
+    margin: 0 0 1px 0;
+    padding: 9px 12px;
+    spacing: 10px;
+    border-radius: 14px 14px 0 0;
+    background-color: #1e4640;
+    color: #ecfff7;
+}
+
+.koi-menu-name {
+    font-weight: bold;
+}
+
+.koi-menu-count {
+    color: #a5c8b9;
+    font-size: 12px;
+}
+
+.koi-menu .popup-menu-item.koi-menu-row {
+    min-height: 32px;
+    margin: 0 7px;
+    padding: 0 9px;
+    spacing: 10px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background-color: transparent;
+    color: #ecfff7;
+}
+
+.koi-menu .popup-menu-item.koi-menu-first {
+    margin-top: 6px;
+}
+
+.koi-menu .popup-menu-item.koi-menu-row:hover,
+.koi-menu .popup-menu-item.koi-menu-row:focus,
+.koi-menu .popup-menu-item.koi-menu-row:active,
+.koi-menu .popup-menu-item.koi-menu-row.selected {
+    border-color: rgba(165, 232, 206, 0.3);
+    background-color: rgba(161, 237, 202, 0.17);
+    color: #ecfff7;
+}
+
+.koi-menu .popup-menu-item.koi-menu-quit,
+.koi-menu .popup-menu-item.koi-menu-quit:hover,
+.koi-menu .popup-menu-item.koi-menu-quit:focus,
+.koi-menu .popup-menu-item.koi-menu-quit.selected {
+    color: #ffb48c;
+}
+
+/* The mark on the window last used. */
+.koi-menu-front {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: #a1edca;
+}
+
 /* The Pond window is a piece of the wallpaper shown above the apps (extension.js). This is the frame
    behind it: the window's own corner radius and shadow, which that piece cannot carry. */
 .koi-lift {

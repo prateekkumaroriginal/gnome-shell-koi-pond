@@ -13,6 +13,8 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
   your pinned and running apps and the fish button. Click an app to start it or bring it
   forward, click it again to minimize it, middle-click for a new window, right-click for its menu.
   Drag an app sideways to move it: pinned apps among the pinned, running ones among the rest.
+  Right-click an app for its menu, which looks like a small Pond window: the app's open windows,
+  **New Window** and whatever else the app offers, pin or unpin, and **Quit**.
   While the taskbar is on, the Ubuntu dock is switched off and the overview's own dash is hidden.
 - The taskbar stays in view over bare desktop and in the overview. Where a window reaches into its
   place it slides away; rest the pointer on the bottom edge of the screen to bring it back.
@@ -23,6 +25,8 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
   so you get both. A drag across the water is the pond's, so the selection rectangle that the
   desktop icons draw for it can be switched off in the settings. Icons the drag crosses are still
   selected.
+- The desktop's right-click menus, on bare desktop and on an icon, take the pond's look too. The
+  settings can switch that off.
 - The pond pauses while the desktop can't be seen: a maximized or fullscreen window, the Activities
   overview, or the lock screen.
 - It runs at 30 fps on battery and 60 fps on mains power, unless the settings say otherwise.
@@ -38,8 +42,9 @@ right-click on the taskbar's fish button, from the Extensions app, or with
 `gnome-extensions prefs koi-pond@prateekkumaroriginal.github.io`. Changes show straight away.
 
 - **Pond**: the pond on or off; the light (one time of day, your clock, or a timelapse) and the
-  time of day to hold; rain; sound and its volume; and whether the desktop icons' selection
-  rectangle shows while you drag across the desktop.
+  time of day to hold; rain; sound and its volume; whether the desktop icons' selection
+  rectangle shows while you drag across the desktop; and whether the desktop's right-click menus
+  take the pond's look.
 - **Power**: whether the pond runs on battery and when plugged in, each with its own frame rate
   (60, 30 or 15), and whether it runs in each of the system's power modes (Power Saver, Balanced,
   Performance). The pond runs only while the power source and the power mode both allow it. The rest
@@ -85,6 +90,14 @@ enabled after that, run `gnome-extensions enable koi-pond@prateekkumaroriginal.g
 - The desktop icons window still gets every drag, so its selection rectangle is taken out of its
   picture by a shader for as long as a drag that began on the desktop lasts, when the settings say
   to hide it.
+- The menu of an app on the taskbar is the extension's own (`extension/appmenu.js`). The desktop's
+  right-click menus belong to the desktop icons app, Desktop Icons NG, which draws them with GTK 3
+  and marks them with a style class of their own. `extension/desktop-menu.css` restyles just those
+  menus. For GTK to read it, the extension adds two lines to `~/.config/gtk-3.0/gtk.css` that import
+  it, and restarts the desktop icons app, which reads that file only as it starts. The lines come
+  out again when the setting or the extension is switched off. GTK also draws a grey frame around
+  each menu that a stylesheet cannot reach, so the shell cuts those menus to their rounded shape
+  with a shader and gives them a shadow (`extension/deskmenu.js`).
 - `extension/prefs.js` is the settings window. `extension/power.js` reads the power source from
   UPower and the power mode from power-profiles-daemon for both the window and the extension, which
   stops the renderer while the settings don't allow the pond to run.

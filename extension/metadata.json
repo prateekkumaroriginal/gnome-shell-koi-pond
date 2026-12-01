@@ -1,6 +1,6 @@
 {
   "name": "Koi Pond Wallpaper",
-  "description": "A live koi pond as the desktop wallpaper. Hover to stir the water, click to feed the fish, drag the lily pads, middle-click to drop a pebble. Desktop icons keep working. The pond's taskbar takes the dock's place, with your pinned and running apps and a Pond window for the time of day, rain and sound. It slides away where a window is in its place and returns when the pointer rests on the bottom edge. The pond pauses when a window covers the screen. Its settings choose the light, rain and sound, whether it runs on battery, when plugged in and in each power mode, at what frame rate, and when the taskbar hides.",
+  "description": "A live koi pond as the desktop wallpaper. Hover to stir the water, click to feed the fish, drag the lily pads, middle-click to drop a pebble. Desktop icons keep working. The pond's taskbar takes the dock's place, with your pinned and running apps and a Pond window for the time of day, rain and sound. Each app's menu and the desktop's right-click menus take the pond's look. The taskbar slides away where a window is in its place and returns when the pointer rests on the bottom edge. The pond pauses when a window covers the screen. Its settings choose the light, rain and sound, whether it runs on battery, when plugged in and in each power mode, at what frame rate, and when the taskbar hides.",
   "uuid": "koi-pond@prateekkumaroriginal.github.io",
   "shell-version": [
     "46"
