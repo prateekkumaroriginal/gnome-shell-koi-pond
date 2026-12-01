@@ -138,7 +138,7 @@ export default class KoiPondPreferences extends ExtensionPreferences {
             flip('desktop-selection', 'Selection rectangle', 'Show it while dragging across the desktop'),
         ]);
         group(pond, 'Icons', '', [
-            flip('pond-icons', 'Pond icons', 'The pond\'s own icons for apps, folders and files, in every app. Other apps get their own picture in the pond\'s greens'),
+            flip('pond-icons', 'Pond icons', 'The pond\'s own icons for apps, Home and Trash, everywhere. Apps without one get their own picture in the pond\'s greens'),
         ]);
         window.add(pond);
 

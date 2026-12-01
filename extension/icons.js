@@ -3,14 +3,19 @@
 //
 //   ~/.local/share/icons/KoiPond/
 //     index.theme     written here; the theme inherits the icon theme that was in use before
-//     pond            a link to the extension's pond-icons: the hand-drawn apps, folders and file types
+//     pond            a link to the extension's pond-icons: the hand-drawn apps, Home and Trash
 //     tinted/apps     made here: every other app's own picture, turned into the pond's greens
 //                     (tint-icons.js does the work, as a program of its own)
+//     launchers       made here: the same for launchers on the desktop that point at a picture file
+//
+// Folders and files are left to the earlier theme, so Files looks as it always did.
 //
 // Switched off, or with the extension, the earlier icon theme comes back and the folder goes.
 //
-// An icon theme can only stand in for icons that apps ask for by name. Some apps point at a picture
-// file instead; the taskbar gets the pond's version of those from `picture`.
+// An icon theme can only stand in for icons that are asked for by name. Where an app points at a
+// picture file instead, the taskbar gets the pond's version from `picture`. Where a launcher on the
+// desktop does, the launcher is given the pond's version as its custom icon, which the desktop icons
+// app shows in place of the launcher's own; that is taken off again with the rest.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -23,8 +28,8 @@ const SETTING = 'pond-icons';
 const EARLIER = 'icons-previous';
 const THEME = 'KoiPond';
 const NOTE = 'The koi pond\'s icons. Made by the Koi Pond Wallpaper extension, which removes it again.';
-const PARTS = [['pond/apps', 'Applications', 64], ['pond/places', 'Places', 64], ['pond/mimetypes', 'MimeTypes', 64],
-    ['tinted/apps', 'Applications', 128]];
+const PARTS = [['pond/apps', 'Applications', 64], ['pond/places', 'Places', 64], ['tinted/apps', 'Applications', 128]];
+const CUSTOM_ICON = 'metadata::custom-icon';
 const TINT_DELAY_MS = 1500;   // apps are often installed several at a time
 
 const DRAWN_SCALE = 1.17;     // a hand-drawn icon keeps a margin for its shadow, so it is shown a little larger
@@ -55,11 +60,23 @@ export class PondIcons {
         this._desktop = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
         this._folder = GLib.build_filenamev([GLib.get_user_data_dir(), 'icons', THEME]);
         this._tinted = `${this._folder}/tinted/apps`;
+        this._launcherIcons = `${this._folder}/launchers`;
         this._theme = new St.IconTheme();
+        this._desktopFolder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP);
 
         settings.connectObject(`changed::${SETTING}`, () => this._sync(), this);
         this._desktop.connectObject('changed::icon-theme', () => this._onThemePicked(), this);
         Shell.AppSystem.get_default().connectObject('installed-changed', () => this._queueTint(), this);
+        // A launcher put on the desktop, or changed there, is looked at too.
+        try {
+            this._watch = Gio.File.new_for_path(this._desktopFolder).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+            this._watch.connect('changed', (_watch, file, _other, event) => {
+                const changed = [Gio.FileMonitorEvent.CREATED, Gio.FileMonitorEvent.CHANGES_DONE_HINT,
+                    Gio.FileMonitorEvent.MOVED_IN, Gio.FileMonitorEvent.RENAMED].includes(event);
+                if (changed && file.get_basename().endsWith('.desktop'))
+                    this._queueTint();
+            });
+        } catch {}
         // Looking up every app's icon is not for the middle of the shell's own start.
         if (Main.layoutManager._startingUp)
             Main.layoutManager.connectObject('startup-complete', () => this._sync(), this);
@@ -72,6 +89,8 @@ export class PondIcons {
         this._desktop.disconnectObject(this);
         Shell.AppSystem.get_default().disconnectObject(this);
         Main.layoutManager.disconnectObject(this);
+        this._watch?.cancel();
+        this._watch = null;
         this._destroyed = true;
         this._remove();
     }
@@ -110,6 +129,7 @@ export class PondIcons {
             if (inUse !== THEME)
                 this._settings.set_string(EARLIER, inUse);
             GLib.mkdir_with_parents(this._tinted, 0o755);
+            GLib.mkdir_with_parents(this._launcherIcons, 0o755);
             const link = Gio.File.new_for_path(`${this._folder}/pond`);
             let target = null;
             try {
@@ -144,6 +164,7 @@ export class PondIcons {
 
     // Every app without a hand-drawn icon gets a tinted one, once. With the theme not yet in use the
     // lookups give the earlier theme's pictures; with it in use they fall through to the same ones.
+    // Launchers on the desktop that point at a picture file are seen to in the same go.
     _tint() {
         if (this._tinting) {
             this._again = true;
@@ -162,17 +183,38 @@ export class PondIcons {
             }
             if (!name || !source || name.includes('/') || name.endsWith('-symbolic') || source.startsWith(`${this._folder}/`))
                 continue;
-            if (this._drawnAs(name) || exists(`${this._tinted}/${name}.png`) || !exists(source))
-                continue;
-            jobs.set(name, {source, name});
+            const target = `${this._tinted}/${name}.png`;
+            if (!this._drawnAs(name) && !exists(target) && exists(source))
+                jobs.set(target, {source, target});
         }
-        if (!jobs.size) {
+        const dress = new Map();   // launcher → the picture it is to show
+        for (const [file, source] of this._launchers()) {
+            // A launcher named after an app that has a hand-drawn icon gets that one.
+            const name = file.get_basename().replace(/\.desktop$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+            if (!name)
+                continue;
+            const drawn = this._drawnAs(name), target = `${this._launcherIcons}/${name}.png`;
+            dress.set(file, drawn ? drawn.replace(this._drawn, `${this._folder}/pond`) : target);
+            if (!drawn && !exists(target) && exists(source))
+                jobs.set(target, {source, target});
+        }
+        const finish = () => {
+            for (const [file, picture] of dress) {
+                const uri = Gio.File.new_for_path(picture).get_uri();
+                try {
+                    if (exists(picture) && this._customIcon(file) !== uri)
+                        file.set_attribute_string(CUSTOM_ICON, uri, Gio.FileQueryInfoFlags.NONE, null);
+                } catch {}
+            }
             this._use();
+        };
+        if (!jobs.size) {
+            finish();
             return;
         }
         try {
             const tinter = Gio.Subprocess.new(
-                [GLib.find_program_in_path('gjs') ?? '/usr/bin/gjs', '-m', this._tinter, this._tinted],
+                [GLib.find_program_in_path('gjs') ?? '/usr/bin/gjs', '-m', this._tinter],
                 Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
             this._tinting = true;
             tinter.communicate_utf8_async(`${JSON.stringify([...jobs.values()])}\n`, null, (_tinter, result) => {
@@ -183,7 +225,7 @@ export class PondIcons {
                 if (this._destroyed || !this._on)
                     return;
                 this._writeIndex();
-                this._use();
+                finish();
                 if (this._again) {
                     this._again = false;
                     this._tint();
@@ -191,7 +233,46 @@ export class PondIcons {
             });
         } catch (error) {
             console.warn(`Koi pond: could not tint the other apps' icons: ${error.message}`);
-            this._use();
+            finish();
+        }
+    }
+
+    // The launchers on the desktop that point at a picture file, each with that file's path.
+    _launchers() {
+        const found = [];
+        try {
+            const folder = Gio.File.new_for_path(this._desktopFolder);
+            const children = folder.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+            for (let info = children.next_file(null); info; info = children.next_file(null)) {
+                if (!info.get_name().endsWith('.desktop'))
+                    continue;
+                const file = folder.get_child(info.get_name());
+                const icon = Gio.DesktopAppInfo.new_from_filename(file.get_path())?.get_icon();
+                if (icon instanceof Gio.FileIcon)
+                    found.push([file, icon.get_file().get_path()]);
+            }
+            children.close(null);
+        } catch {}
+        return found;
+    }
+
+    _customIcon(file) {
+        try {
+            return file.query_info(CUSTOM_ICON, Gio.FileQueryInfoFlags.NONE, null).get_attribute_as_string(CUSTOM_ICON);
+        } catch {
+            return null;
+        }
+    }
+
+    // Takes the pond's pictures off the desktop's launchers again; any other custom icon stays.
+    _undress() {
+        for (const [file] of this._launchers()) {
+            const picture = this._customIcon(file);
+            if (!picture || !Gio.File.new_for_uri(picture).get_path()?.startsWith(`${this._folder}/`))
+                continue;
+            try {
+                Gio.Subprocess.new(['gio', 'set', '-t', 'unset', file.get_path(), CUSTOM_ICON], Gio.SubprocessFlags.NONE);
+            } catch {}
         }
     }
 
@@ -236,6 +317,7 @@ export class PondIcons {
             else
                 this._desktop.reset('icon-theme');
         }
+        this._undress();
         try {
             // Only a folder this extension made.
             const [, index] = GLib.file_get_contents(`${this._folder}/index.theme`);

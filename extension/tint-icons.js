@@ -2,10 +2,10 @@
 // light and dark turned into the pond's greens. The extension runs this as a program of its own
 // (icons.js), so the shell never waits on it:
 //
-//   gjs -m tint-icons.js FOLDER
+//   gjs -m tint-icons.js
 //
-// It reads one line of JSON from standard input, a list of {source, name}, and writes FOLDER/name.png
-// for each. A picture it cannot read is skipped.
+// It reads one line of JSON from standard input, a list of {source, target}, and writes each source
+// picture's tinted version to its target, a PNG file. A picture it cannot read is skipped.
 
 import GdkPixbuf from 'gi://GdkPixbuf';
 import GLib from 'gi://GLib';
@@ -42,16 +42,15 @@ function tint(source, target) {
         .savev(target, 'png', [], []);
 }
 
-const [folder] = ARGV;
 const input = new Gio.DataInputStream({base_stream: new GioUnix.InputStream({fd: 0, close_fd: false})});
 const [line] = input.read_line_utf8(null);
 let done = 0;
-for (const {source, name} of JSON.parse(line ?? '[]')) {
+for (const {source, target} of JSON.parse(line ?? '[]')) {
     try {
-        tint(source, GLib.build_filenamev([folder, `${name}.png`]));
+        tint(source, target);
         done++;
     } catch (error) {
-        printerr(`${name}: ${error.message}`);
+        printerr(`${source}: ${error.message}`);
     }
 }
 print(done);

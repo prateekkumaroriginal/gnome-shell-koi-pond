@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Draw the pond's icons: extension/pond-icons, the hand-drawn part of the "KoiPond" icon theme.
 
+They are the icons of apps, and of the Home and Trash that sit on the desktop. Folders and files keep
+the icons of the user's own theme, so that Files looks as it always did.
+
 Every icon is a solid pale-mint shape with its detail cut out of it, lit from the top and lifted off
 the water by a soft shadow. A glyph is a list of steps on a 24 by 24 grid, applied in order:
 
@@ -9,7 +12,7 @@ the water by a soft shadow. A glyph is a list of steps on a 24 by 24 grid, appli
     ('cf', path)          cut the path's inside away
     ('c', path, width)    cut a round stroke away
 
-One glyph can be written under several names, for the apps and file types that share it. Apps that
+One glyph can be written under several names, for the apps that share it. Apps that
 have no glyph here get a tinted copy of their own picture, made on the user's machine (tint-icons.js).
 
 Usage: scripts/build-icons.py extension/pond-icons [contact-sheet.html]
@@ -46,7 +49,6 @@ TILE = box(3, 3, 18, 18, 3)
 DISC = circle(12, 12, 8.7)
 HOUSE = 'M12 2.8 2.8 10.6V19a2 2 0 0 0 2 2h14.4a2 2 0 0 0 2-2v-8.4Z'
 SHIELD = 'M12 3.2l2.6 1 2.8-.5 2 2.7-.8 1.9 1 2.9-1.7 5.3L12 21l-5.9-4.5-1.7-5.3 1-2.9-.8-1.9 2-2.7 2.8.5Z'
-NOTE = [('c', 'M10.3 16.6v-5.6l4.6-1v5.6', 1.5), ('cf', circle(9.2, 16.6, 1.25)), ('cf', circle(13.8, 15.6, 1.25))]
 
 
 def folder(*detail):
@@ -62,33 +64,18 @@ def lines(width, *paths):
 
 
 GLYPHS = {
-    # ---- places
-    'folder': folder(*lines(1.5, 'M3.4 10.5h17.2')),
-    'folder-documents': folder(*lines(1.5, 'M8.3 12.2h7.4', 'M8.3 15.6h5')),
-    'folder-download': folder(*lines(1.6, 'M12 10.3v6.4', 'M9.2 14.2l2.8 2.8 2.8-2.8')),
-    'folder-music': folder(('c', 'M10.4 16.6v-5.3l4.6-1v5.3', 1.5), ('cf', circle(9.3, 16.6, 1.25)), ('cf', circle(13.9, 15.6, 1.25))),
-    'folder-pictures': folder(('c', 'M7.6 17.2l3.1-3.8 2.2 2.5 1.4-1.5 2.1 2.8', 1.5), ('cf', circle(15.3, 11.4, 1.05))),
-    'folder-videos': folder(('cf', 'M10.2 10.8v6.4l5.4-3.2Z')),
-    'folder-desktop': folder(*lines(1.4, box(8.2, 10.8, 7.6, 4.6, .6), 'M10.4 17.6h3.2')),
+    # ---- the desktop's own two
     'home': [('f', HOUSE), ('cf', 'M9.7 21v-5.5a1 1 0 0 1 1-1h2.6a1 1 0 0 1 1 1V21Z')],
     'trash': [('f', 'M6.2 8.5h11.6l-.9 10.7a2 2 0 0 1-2 1.8H9.1a2 2 0 0 1-2-1.8Z'), ('s', 'M4.5 5.8h15', 2.3),
               ('s', 'M9.6 5.5V4.2a1 1 0 0 1 1-1h2.8a1 1 0 0 1 1 1v1.3', 1.7), *lines(1.4, 'M10.2 11.5v6', 'M13.8 11.5v6')],
-    # ---- kinds of file
+    # ---- pages, for the apps that open them
     'text': page(*lines(1.7, 'M8 8.2h3', 'M8 12.2h8', 'M8 16.2h8')),
-    'image': page(('c', 'M7.4 17.6l3-3.8 2.2 2.6 1.3-1.4 2.7 2.6', 1.5), ('cf', circle(14.6, 10.6, 1.2))),
-    'video': page(('cf', 'M9.8 10.2v7l5.9-3.5Z')),
-    'audio': page(*NOTE),
-    'archive': page(*lines(1.6, 'M12 3.8v1.6', 'M12 8v1.6', 'M12 12.2v1.6'), ('cf', box(10.4, 16, 3.2, 3.6, .7))),
-    'script': page(*lines(1.6, 'm8 11 2.6 2.3L8 15.6', 'M12.3 16.2h3.7')),
-    'html': page(*lines(1.6, 'M10.3 10.8 7.8 13.4l2.5 2.6', 'M13.7 10.8l2.5 2.6-2.5 2.6')),
     'pdf': page(*lines(1.7, 'M8 8.2h3'), ('cf', box(6.6, 12, 10.8, 5.6, .9))),
-    'program': page(('cf', 'M12 9.4l4.2 4.2-4.2 4.2-4.2-4.2Z')),
     'sheet': page(*lines(1.3, box(8, 11, 8, 6.5, .5), 'M8 14.2h8', 'M12 11v6.5')),
     'slides': page(*lines(1.9, 'M8.5 17.2v-2.6', 'M12 17.2v-5.8', 'M15.5 17.2v-4.2')),
-    'font': page(*lines(1.6, 'M9 17.2l3-7.6 3 7.6', 'M10.2 14.6h3.6')),
     # ---- apps
     'files': folder(*lines(1.5, 'M3.4 10.5h17.2'), ('c', 'M9.5 15h5', 1.7)),
-    't3': [('s', 'M3.5 7.5h7.5', 3.1), ('s', 'M7.2 7.5v9.5', 3.1), ('s', 'M14.2 7.5h5.3l-3.2 3.9a3 3 0 1 1-2.7 4.5', 2.9)],
+    't3': [('s', 'M4 7.5h7.5', 3.1), ('s', 'M7.7 7.5v9.5', 3.1), ('s', 'M14.7 7.5h5.3l-3.2 3.9a3 3 0 1 1-2.7 4.5', 2.9)],
     'brave': [('f', SHIELD), *lines(1.7, 'M8.6 10l3.4 2.2 3.4-2.2', 'M12 12.2v3.3')],
     'chrome': [('f', DISC), ('c', circle(12, 12, 3.9), 1.5), *[('c', spoke, 1.5) for spoke in spokes(3, 3.9, 8.7)]],
     'firefox': [('f', DISC), ('cf', circle(13.6, 10.4, 4.7)), ('f', circle(13.6, 10.4, 2.8))],
@@ -117,21 +104,7 @@ GLYPHS = {
 # The names each glyph is written under, by the theme folder they go in.
 NAMES = {
     'places': {
-        'folder': ['folder', 'folder-open', 'folder-drag-accept', 'folder-templates', 'folder-publicshare', 'folder-remote',
-                   'folder-saved-search', 'user-bookmarks'],
-        'folder-documents': ['folder-documents'], 'folder-download': ['folder-download', 'folder-downloads'],
-        'folder-music': ['folder-music'], 'folder-pictures': ['folder-pictures'], 'folder-videos': ['folder-videos'],
-        'folder-desktop': ['user-desktop'], 'home': ['user-home', 'go-home'],
-        'trash': ['user-trash', 'user-trash-full'],
-    },
-    'mimetypes': {
-        'folder': ['inode-directory'],
-        'text': ['text-x-generic', 'text-plain', 'x-office-document', 'application-x-generic', 'text-x-preview'],
-        'image': ['image-x-generic'], 'video': ['video-x-generic'], 'audio': ['audio-x-generic'],
-        'archive': ['package-x-generic', 'application-x-archive'],
-        'script': ['text-x-script', 'application-x-shellscript', 'application-x-executable'],
-        'html': ['text-html'], 'pdf': ['application-pdf'], 'program': ['application-x-desktop', 'application-x-addon'],
-        'sheet': ['x-office-spreadsheet'], 'slides': ['x-office-presentation'], 'font': ['font-x-generic'],
+        'home': ['user-home'], 'trash': ['user-trash', 'user-trash-full'],
     },
     'apps': {
         'files': ['org.gnome.Nautilus', 'system-file-manager', 'nautilus'],
@@ -185,7 +158,7 @@ def svg(glyph):
             '<feComponentTransfer><feFuncA type="linear" slope=".62"/></feComponentTransfer>'
             '<feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
             '</defs>'
-            '<g transform="translate(12 11.1) scale(.85) translate(-12 -12)">'
+            '<g transform="translate(12 12) scale(.85) translate(-12 -12)">'
             '<g filter="url(#lift)"><rect width="24" height="24" fill="url(#sheen)" mask="url(#cut)"/></g>'
             '</g></svg>\n')
 

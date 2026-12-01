@@ -27,10 +27,11 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
   selected.
 - The desktop's right-click menus, on bare desktop and on an icon, take the pond's look too. The
   settings can switch that off.
-- **Pond icons**, off until you switch them on in the settings, change the icons of the whole
-  system the way an icon pack does on a phone: apps, folders and kinds of file become pale mint
-  shapes with their detail cut out, on the taskbar, on the desktop, in Files and in the app grid.
-  Apps without a hand-drawn icon keep their own picture, turned into the pond's greens.
+- **Pond icons**, off until you switch them on in the settings, change app icons across the system
+  the way an icon pack does on a phone: on the taskbar, on the desktop and in the app grid, apps
+  become pale mint shapes with their detail cut out, and so do Home and Trash. Apps without a
+  hand-drawn icon keep their own picture, turned into the pond's greens. Folders and files keep
+  their usual icons, so Files looks as it always did.
 - The pond pauses while the desktop can't be seen: a maximized or fullscreen window, the Activities
   overview, or the lock screen.
 - It runs at 30 fps on battery and 60 fps on mains power, unless the settings say otherwise.
@@ -111,8 +112,11 @@ enabled after that, run `gnome-extensions enable koi-pond@prateekkumaroriginal.g
   The hand-drawn icons are in `extension/pond-icons`, written by `scripts/build-icons.py`
   (`make pond-icons`): add a glyph and the names it goes by there. For every other installed app
   `extension/tint-icons.js`, run as a program of its own, makes a tinted copy of the app's picture.
-  An icon theme only stands in for icons asked for by name. An app or launcher that points at a
-  picture file keeps that picture, except on the taskbar, which the extension draws itself.
+  An icon theme only stands in for icons asked for by name. Where an app points at a picture file,
+  the taskbar, which the extension draws itself, still shows the pond's version. Where a launcher
+  on the desktop does, the extension gives it the pond's version as its custom icon
+  (`metadata::custom-icon`), which the desktop icons app shows, and takes that off again when the
+  icons are switched off. Such an app keeps its own picture in the app grid.
 - `extension/prefs.js` is the settings window. `extension/power.js` reads the power source from
   UPower and the power mode from power-profiles-daemon for both the window and the extension, which
   stops the renderer while the settings don't allow the pond to run.
