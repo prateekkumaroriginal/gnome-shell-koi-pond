@@ -3,14 +3,17 @@
    adds a line to ~/.config/gtk-3.0/gtk.css that imports this file, and takes it out again when it is
    switched off (deskmenu.js). After the Pond window and the taskbar's app menu (stylesheet.css).
    GTK's own frame around a menu is out of a stylesheet's reach; the shell cuts the menu to the
-   radius given here, which deskmenu.js has to know too. */
+   radius given here, which deskmenu.js has to know too.
+   The background here is only the faintest the settings allow. The shell lays the rest of it under
+   the menu, so that the opacity can change without this app being restarted; deskmenu.js has to
+   know the colour and this alpha as well. */
 
 menu.desktopmenu,
 menu.desktopmenu menu {
     padding: 7px;
     border: 1px solid rgba(165, 232, 206, 0.3);
     border-radius: 15px;
-    background-color: rgba(14, 49, 46, 0.96);
+    background-color: rgba(14, 49, 46, 0.2);
     color: #ecfff7;
 }
 

@@ -19,14 +19,17 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 const SOFTWARE = 'org.gnome.Software';
+const PANEL = '14, 49, 46';   // the Pond window's colour
 
 export class AppMenu extends PopupMenu.PopupMenu {
-    // `icons` is the folder that holds the rows' icons, menu-*.svg.
-    constructor(sourceActor, app, icons) {
+    // `icons` is the folder that holds the rows' icons, menu-*.svg. From `settings` it takes how solid
+    // its background is.
+    constructor(sourceActor, app, icons, settings) {
         super(sourceActor, 0.5, St.Side.BOTTOM);
         this.actor.add_style_class_name('koi-menu');
         this._app = app;
         this._icons = icons;
+        this._settings = settings;
         this._favorites = AppFavorites.getAppFavorites();
         app.connectObject('windows-changed', () => {
             if (this.isOpen)
@@ -47,6 +50,7 @@ export class AppMenu extends PopupMenu.PopupMenu {
 
     _fill() {
         this.removeAll();
+        this.box.set_style(`background-color: rgba(${PANEL}, ${this._settings.get_double('menu-opacity')});`);
         const app = this._app, info = app.app_info;
         const windows = app.get_windows().filter(window => !window.skip_taskbar);
         const running = app.state === Shell.AppState.RUNNING;

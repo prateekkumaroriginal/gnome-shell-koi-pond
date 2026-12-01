@@ -2,7 +2,9 @@
 // Settings menu of the Koi pond toggle, and with a right-click on the taskbar's fish button.
 //
 //   Pond      on or off, the sky, the rain and the sound: what the Pond window on the desktop has too,
-//             the desktop icons' selection rectangle and the look of the desktop's menus
+//             and the desktop icons' selection rectangle
+//   Menus     how solid the pond's menus are, shown on a sample menu, and whether the desktop's own
+//             right-click menus take the pond's look
 //   Power     whether it runs on battery, plugged in, and in each of the system's power modes
 //   Taskbar   the pond's taskbar, when it hides, and dragging its apps into another order
 //
@@ -10,6 +12,7 @@
 // a change here shows on the desktop straight away.
 
 import Adw from 'gi://Adw';
+import Gdk from 'gi://Gdk';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
@@ -22,6 +25,20 @@ const SKY_NAMES = [[4.7, 'Night'], [6.6, 'Dawn'], [11, 'Morning'], [15, 'Midday'
     [18.4, 'Golden hour'], [20.2, 'Dusk'], [24.1, 'Night']];
 const FRAME_RATES = [60, 30, 15];
 const HIDES = ['windows', 'always', 'never'];
+
+// The sample menu on the Menus page, after an app's menu on the taskbar (stylesheet.css). Its
+// background is left out: that is what the page's slider sets.
+const SAMPLE_STYLE = `
+    .koi-sample { border-radius: 12px; }
+    .koi-sample-menu { border: 1px solid rgba(165, 232, 206, 0.3); border-radius: 15px; color: #ecfff7; }
+    .koi-sample-head { padding: 9px 12px; border-radius: 14px 14px 0 0; background-color: rgba(161, 237, 202, 0.11); }
+    .koi-sample-name { font-weight: bold; }
+    .koi-sample-count { color: #a5c8b9; font-size: 12px; }
+    .koi-sample-row { margin: 0 7px; padding: 6px 9px; border: 1px solid transparent; border-radius: 9px; }
+    .koi-sample-row.koi-sample-first { margin-top: 6px; }
+    .koi-sample-row.koi-sample-last { margin-bottom: 7px; }
+    .koi-sample-row.koi-sample-hot { border-color: rgba(165, 232, 206, 0.3); background-color: rgba(161, 237, 202, 0.17); }
+    .koi-sample-quit { color: #ffb48c; }`;
 
 function skyLabel(hour) {
     const h = Math.floor(hour) % 24, m = Math.floor((hour % 1) * 60);
@@ -64,10 +81,11 @@ export default class KoiPondPreferences extends ExtensionPreferences {
             });
             return row;
         };
-        // A row with a slider. `read` gives the slider's value from the settings, `write` stores it.
-        const slide = (title, upper, step, keys, read, write) => {
+        // A row with a slider from `lower` to `upper`. `read` gives the slider's value from the settings,
+        // `write` stores it.
+        const slide = (title, upper, step, keys, read, write, lower = 0) => {
             const scale = new Gtk.Scale({
-                adjustment: new Gtk.Adjustment({lower: 0, upper, step_increment: step, page_increment: step * 10}),
+                adjustment: new Gtk.Adjustment({lower, upper, step_increment: step, page_increment: step * 10}),
                 draw_value: false, hexpand: true, valign: Gtk.Align.CENTER, width_request: 260,
             });
             const row = new Adw.ActionRow({title, activatable_widget: scale});
@@ -118,9 +136,62 @@ export default class KoiPondPreferences extends ExtensionPreferences {
         ]);
         group(pond, 'Desktop', '', [
             flip('desktop-selection', 'Selection rectangle', 'Show it while dragging across the desktop'),
-            flip('desktop-menus', 'Pond menus', 'The pond\'s look for the desktop\'s right-click menus. Changing it restarts the desktop icons'),
         ]);
         window.add(pond);
+
+        // ---- Menus ----
+        const menus = new Adw.PreferencesPage({title: 'Menus', icon_name: 'open-menu-symbolic'});
+        const display = Gdk.Display.get_default();
+        const look = new Gtk.CssProvider(), solid = new Gtk.CssProvider();
+        look.load_from_string(SAMPLE_STYLE);
+        for (const provider of [look, solid])
+            Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+
+        // A piece of the pond with an app's menu on it, as solid as the slider says.
+        const sample = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, css_classes: ['koi-sample-menu'],
+            halign: Gtk.Align.CENTER, valign: Gtk.Align.CENTER, width_request: 236});
+        const line = (classes, children) => {
+            const box = new Gtk.Box({spacing: 10, css_classes: classes});
+            children.forEach(child => box.append(child));
+            sample.append(box);
+        };
+        line(['koi-sample-head'], [
+            new Gtk.Image({icon_name: 'org.gnome.Nautilus', pixel_size: 22}),
+            new Gtk.Label({label: 'Files', css_classes: ['koi-sample-name'], hexpand: true, xalign: 0}),
+            new Gtk.Label({label: '2 windows', css_classes: ['koi-sample-count']}),
+        ]);
+        for (const [icon, text, ...classes] of [
+            ['window', 'Documents', 'koi-sample-first'], ['window', 'Downloads'],
+            ['new', 'New Window', 'koi-sample-first', 'koi-sample-hot'],
+            ['pin', 'Unpin from taskbar', 'koi-sample-first'], ['quit', 'Quit 2 Windows', 'koi-sample-quit', 'koi-sample-last'],
+        ]) {
+            line(['koi-sample-row', ...classes], [
+                new Gtk.Image({file: `${this.path}/icons/menu-${icon}.svg`, pixel_size: 16}),
+                new Gtk.Label({label: text, xalign: 0}),
+            ]);
+        }
+        const water = new Gtk.Picture({
+            file: Gio.File.new_for_path(`${this.path}/icons/preview-pond.jpg`),
+            content_fit: Gtk.ContentFit.COVER, can_shrink: true, height_request: 290,
+        });
+        const stage = new Gtk.Overlay({child: water, css_classes: ['koi-sample'], overflow: Gtk.Overflow.HIDDEN});
+        stage.add_overlay(sample);
+        const sampleGroup = new Adw.PreferencesGroup();
+        sampleGroup.add(stage);
+        menus.add(sampleGroup);
+
+        const opacity = slide('Opacity', 100, 1, ['menu-opacity'],
+            () => settings.get_double('menu-opacity') * 100, value => settings.set_double('menu-opacity', Math.round(value) / 100), 20);
+        watch(['menu-opacity'], () => {
+            const value = settings.get_double('menu-opacity');
+            opacity.subtitle = `${Math.round(value * 100)}%`;
+            solid.load_from_string(`.koi-sample-menu { background-color: rgba(14, 49, 46, ${value}); }`);
+        });
+        group(menus, '', 'For the menu of an app on the taskbar and for the desktop\'s right-click menus.', [opacity]);
+        group(menus, 'Desktop', '', [
+            flip('desktop-menus', 'Pond menus on the desktop', 'The pond\'s look for the desktop\'s right-click menus. Changing it restarts the desktop icons'),
+        ]);
+        window.add(menus);
 
         // ---- Power ----
         const power = new Adw.PreferencesPage({title: 'Power', icon_name: 'battery-symbolic'});
@@ -173,6 +244,8 @@ export default class KoiPondPreferences extends ExtensionPreferences {
         window.add(taskbar);
 
         window.connect('close-request', () => {
+            for (const provider of [look, solid])
+                Gtk.StyleContext.remove_provider_for_display(display, provider);
             watcher.destroy();
             handlers.forEach(id => settings.disconnect(id));
             return false;

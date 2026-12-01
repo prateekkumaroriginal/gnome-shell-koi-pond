@@ -103,5 +103,11 @@
       <default>true</default>
       <summary>Give the desktop's right-click menus the pond's look</summary>
     </key>
+    <key name="menu-opacity" type="d">
+      <default>0.96</default>
+      <range min="0.2" max="1"/>
+      <summary>How solid the pond's menus are</summary>
+      <description>The opacity of the background of an app's menu on the taskbar and of the desktop's right-click menus, from 0.2 to 1.</description>
+    </key>
   </schema>
 </schemalist>

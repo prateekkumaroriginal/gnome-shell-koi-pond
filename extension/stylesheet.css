@@ -51,7 +51,8 @@
 }
 
 /* An app's menu (appmenu.js), after the Pond window: a title strip, then rows that light up under the
-   pointer. No arrow and no lines; the groups of rows stand apart instead. */
+   pointer. No arrow and no lines; the groups of rows stand apart instead. How solid its background is
+   comes from the settings, so appmenu.js sets that. */
 .koi-menu {
     -arrow-rise: 0;
     -arrow-base: 0;
@@ -75,7 +76,7 @@
     padding: 9px 12px;
     spacing: 10px;
     border-radius: 14px 14px 0 0;
-    background-color: #1e4640;
+    background-color: rgba(161, 237, 202, 0.11);
     color: #ecfff7;
 }
 

@@ -8,6 +8,7 @@
 //     when the setting or the extension is switched off.
 //   - GTK draws a frame around every menu that the stylesheet cannot reach: a grey outline with tight
 //     corners. The shell cuts each of these menus to the rounded shape instead and gives it a shadow.
+//     It also lays most of the menu's background under it, as solid as the settings say.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -24,25 +25,35 @@ const STYLESHEET = 'desktop-menu.css';
 const NOTE = '/* Koi Pond Wallpaper: the pond\'s look for the desktop\'s right-click menus. The extension adds and removes these two lines. */';
 const MENUS = [Meta.WindowType.DROPDOWN_MENU, Meta.WindowType.POPUP_MENU];
 const RADIUS = 15;   // the menu's corner radius in desktop-menu.css
+const PANEL = [14 / 255, 49 / 255, 46 / 255];   // its background colour there
+const FAINTEST = 0.2;   // and that background's opacity
 const EFFECT = 'koi-desktop-menu';
 
-// Keeps what is inside a rounded box and paints a soft shadow around it. `box` is the box's left, top,
-// width and height in the actor, `size` the actor's size, all in pixels.
+// Keeps what is inside a rounded box, lays `backing` under it, and paints a soft shadow around it.
+// `box` is the box's left, top, width and height in the actor, `size` the actor's size, all in pixels;
+// `backing` is a colour with its alpha already multiplied in.
 const MenuShape = GObject.registerClass(
 class KoiMenuShape extends Shell.GLSLEffect {
     vfunc_build_pipeline() {
         this.add_glsl_snippet(Shell.SnippetHook.FRAGMENT,
-            'uniform vec2 size;\nuniform vec4 box;\nuniform float radius;\n',
+            'uniform vec2 size;\nuniform vec4 box;\nuniform float radius;\nuniform vec4 backing;\n',
             `vec2 fromCorner = abs(cogl_tex_coord_in[0].st * size - (box.xy + box.zw * 0.5)) - (box.zw * 0.5 - vec2(radius));
              float outside = length(max(fromCorner, 0.0)) + min(max(fromCorner.x, fromCorner.y), 0.0) - radius;
              float shadow = 0.34 * exp(-max(outside, 0.0) / 2.6);
-             cogl_color_out = mix(cogl_color_out, vec4(0.0, 0.0, 0.0, shadow), smoothstep(-0.5, 0.5, outside));`,
+             vec4 menu = cogl_color_out + (1.0 - cogl_color_out.a) * backing;
+             cogl_color_out = mix(menu, vec4(0.0, 0.0, 0.0, shadow), smoothstep(-0.5, 0.5, outside));`,
             false);
     }
 
     // The window's frame is the menu itself; the buffer around it also holds what GTK drew outside it.
     // The picture an effect works on is a little larger than its actor: Clutter adds two pixels on the
     // left and top and one on the right and bottom.
+    // The menu's own background has the opacity FAINTEST; `opacity` is what it should come to.
+    setOpacity(opacity) {
+        const alpha = Math.max(0, Math.min(1, (opacity - FAINTEST) / (1 - FAINTEST)));
+        this.set_uniform_float(this.get_uniform_location('backing'), 4, [...PANEL.map(part => part * alpha), alpha]);
+    }
+
     fit(actor) {
         const frame = actor.meta_window.get_frame_rect(), buffer = actor.meta_window.get_buffer_rect();
         this.set_uniform_float(this.get_uniform_location('size'), 2, [actor.width + 3, actor.height + 3]);
@@ -130,6 +141,7 @@ export class DesktopMenus {
         const effect = new MenuShape();
         actor.add_effect_with_name(EFFECT, effect);
         effect.fit(actor);
+        effect.setOpacity(this._settings.get_double('menu-opacity'));
         actor.connect('notify::allocation', () => effect.fit(actor));
     }
 }

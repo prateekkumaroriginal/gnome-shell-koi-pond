@@ -42,9 +42,10 @@ right-click on the taskbar's fish button, from the Extensions app, or with
 `gnome-extensions prefs koi-pond@prateekkumaroriginal.github.io`. Changes show straight away.
 
 - **Pond**: the pond on or off; the light (one time of day, your clock, or a timelapse) and the
-  time of day to hold; rain; sound and its volume; whether the desktop icons' selection
-  rectangle shows while you drag across the desktop; and whether the desktop's right-click menus
-  take the pond's look.
+  time of day to hold; rain; sound and its volume; and whether the desktop icons' selection
+  rectangle shows while you drag across the desktop.
+- **Menus**: how solid the menus are, from 20% to 100%, shown as you change it on a sample menu over
+  a piece of the pond; and whether the desktop's right-click menus take the pond's look.
 - **Power**: whether the pond runs on battery and when plugged in, each with its own frame rate
   (60, 30 or 15), and whether it runs in each of the system's power modes (Power Saver, Balanced,
   Performance). The pond runs only while the power source and the power mode both allow it. The rest
@@ -97,7 +98,9 @@ enabled after that, run `gnome-extensions enable koi-pond@prateekkumaroriginal.g
   it, and restarts the desktop icons app, which reads that file only as it starts. The lines come
   out again when the setting or the extension is switched off. GTK also draws a grey frame around
   each menu that a stylesheet cannot reach, so the shell cuts those menus to their rounded shape
-  with a shader and gives them a shadow (`extension/deskmenu.js`).
+  with a shader and gives them a shadow (`extension/deskmenu.js`). The stylesheet gives the menus
+  only the faintest background the settings allow, and the same shader lays the rest under them, so
+  the opacity changes without the desktop icons app being restarted.
 - `extension/prefs.js` is the settings window. `extension/power.js` reads the power source from
   UPower and the power mode from power-profiles-daemon for both the window and the extension, which
   stops the renderer while the settings don't allow the pond to run.

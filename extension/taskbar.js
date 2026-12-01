@@ -503,7 +503,7 @@ export class Taskbar {
     // while one is open.
     _appMenu(item) {
         if (!item.menu) {
-            item.menu = new AppMenu(item.button, item.app, `${this._path}/icons`);
+            item.menu = new AppMenu(item.button, item.app, `${this._path}/icons`, this._settings);
             item.menu.connect('open-state-changed', (_menu, open) => {
                 this._openMenus = Math.max(0, this._openMenus + (open ? 1 : -1));
                 this._syncHot();
