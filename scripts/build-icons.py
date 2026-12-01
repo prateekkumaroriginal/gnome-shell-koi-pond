@@ -79,7 +79,8 @@ GLYPHS = {
     'brave': [('f', SHIELD), *lines(1.7, 'M8.6 10l3.4 2.2 3.4-2.2', 'M12 12.2v3.3')],
     'chrome': [('f', DISC), ('c', circle(12, 12, 3.9), 1.5), *[('c', spoke, 1.5) for spoke in spokes(3, 3.9, 8.7)]],
     'firefox': [('f', DISC), ('cf', circle(13.6, 10.4, 4.7)), ('f', circle(13.6, 10.4, 2.8))],
-    'zen': [('s', circle(12, 12, 8), 3), ('f', circle(12, 12, 3))],
+    # Zen's three rings, each one thinner than the one around it.
+    'zen': [('s', circle(12, 12, 8.55), 1.9), ('s', circle(12, 12, 5.75), 1.3), ('s', circle(12, 12, 3.35), .9)],
     'youtube': [('f', box(2, 5.5, 20, 13, 3.6)), ('cf', 'M10 9.2v5.6l5-2.8Z')],
     'terminal': [('f', SCREEN), *lines(1.8, 'm7 9.5 3 2.5-3 2.5', 'M12.5 14.5h4')],
     'settings': [('s', 'M4 7h16', 2.8), ('s', 'M4 17h16', 2.8), ('cf', circle(8, 7, 5.1)), ('cf', circle(16, 17, 5.1)),
