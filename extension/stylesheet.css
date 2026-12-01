@@ -22,29 +22,52 @@
     border-radius: 21px;
     background-color: rgba(37, 90, 75, 0.85);
     color: #dff9ed;
+    transition-duration: 180ms;
 }
 
+/* The light belongs to the pointer: over a button, pressing it, dragging it, or the keyboard on it.
+   "koi-lit" is for a button shown on its own. */
 .koi-task:hover,
 .koi-task:focus,
 .koi-task:active,
-.koi-task:checked,
-.koi-task.koi-dragging {
+.koi-task.koi-dragging,
+.koi-task.koi-lit {
     background-color: #41785e;
 }
 
-/* The mark under an app that is running. */
+/* The light from the foot of a button: its app is in front, or it is the fish button and the Pond
+   window is open. It lies inside the button's border, so its corners are a button's less that.
+   taskbar.js fades it in and out. */
+.koi-glow {
+    height: 28px;
+    border-radius: 0 0 20px 20px;
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(161, 237, 202, 0);
+    background-gradient-end: rgba(161, 237, 202, 0.6);
+}
+
+/* The mark under an app that is open: a dot, drawn out into a line for the app in front. taskbar.js
+   sets how wide and how solid it is. */
 .koi-dot {
-    width: 14px;
     height: 2px;
     margin-bottom: 2px;
-    border-radius: 2px;
+    border-radius: 1px;
     background-color: #a1edca;
 }
 
-/* A piece of the bar with one app on it, up on its own for a moment (taskbar.js). The bar's wide
-   shadow would show its corners around something this small. */
+/* A piece of the bar with one app on it, leaping out of the foot of the screen (splash.js). The
+   bar's wide shadow would show its corners around something this small. */
 .koi-pop {
     box-shadow: 0 4px 14px rgba(3, 27, 26, 0.5);
+}
+
+/* A drop of water flung up by that leap. */
+.koi-drop {
+    width: 5px;
+    height: 5px;
+    border: 1px solid rgba(10, 51, 44, 0.45);
+    border-radius: 4px;
+    background-color: #a1edca;
 }
 
 .koi-tip {

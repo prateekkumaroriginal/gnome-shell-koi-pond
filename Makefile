@@ -12,6 +12,7 @@ validate:
 	node --check extension/deskmenu.js
 	node --check extension/icons.js
 	node --check extension/tint-icons.js
+	node --check extension/splash.js
 	node --check extension/prefs.js
 	node --check extension/renderer/renderer.js
 	glib-compile-schemas --strict --dry-run extension/schemas
@@ -26,7 +27,7 @@ pond-icons:
 
 pack: validate
 	mkdir -p dist
-	gnome-extensions pack --force --out-dir=dist --extra-source=icons --extra-source=renderer --extra-source=taskbar.js --extra-source=power.js --extra-source=appmenu.js --extra-source=deskmenu.js --extra-source=desktop-menu.css --extra-source=icons.js --extra-source=tint-icons.js --extra-source=pond-icons extension
+	gnome-extensions pack --force --out-dir=dist --extra-source=icons --extra-source=renderer --extra-source=taskbar.js --extra-source=power.js --extra-source=appmenu.js --extra-source=deskmenu.js --extra-source=desktop-menu.css --extra-source=icons.js --extra-source=tint-icons.js --extra-source=splash.js --extra-source=pond-icons extension
 	unzip -t $(ZIP)
 
 install: pack

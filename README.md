@@ -13,6 +13,8 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
   your pinned and running apps and the fish button. Click an app to start it or bring it
   forward, click it again to minimize it, middle-click for a new window, right-click for its menu.
   Drag an app sideways to move it: pinned apps among the pinned, running ones among the rest.
+  A button lights up under the pointer. An open app has a dot under it; for the app in front the
+  dot is drawn out into a line and light comes up from the foot of its button.
   Right-click an app for its menu, which looks like a small Pond window: the app's open windows,
   **New Window** and whatever else the app offers, pin or unpin, and **Quit**.
   While the taskbar is on, the Ubuntu dock is switched off and the overview's own dash is hidden.
@@ -20,8 +22,8 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
   place it slides away; rest the pointer on the bottom edge of the screen to bring it back. It
   also comes up while the Alt+Tab or Super+Tab switcher is showing.
 - When Super and a number starts a pinned app, that app's icon says the keys were taken: its button
-  hops on the taskbar, or, while the taskbar is hidden, a piece of the bar with only that app rises
-  from the bottom of the screen for a moment.
+  hops on the taskbar, or, while the taskbar is hidden, a piece of the bar with only that app leaps
+  out of the bottom of the screen and falls back in with a splash.
 - The fish button opens the Pond window: appetite and pellets eaten, a time-of-day slider, **Follow
   my clock**, **Timelapse**, **Rain**, **Sound** and **Feed koi**. It shows above whatever apps are
   open.
@@ -91,7 +93,8 @@ enabled after that, run `gnome-extensions enable koi-pond@prateekkumaroriginal.g
   `extension/stylesheet.css` after the taskbar on the pond's web page. It watches for windows that
   reach into its place, for the pointer resting on the bottom edge of the screen and for the
   shell's window switcher. The shell's shortcuts for the pinned apps (Super and 1 to 9) run through
-  it while it is on, doing what the shell does and showing the app's icon as well.
+  it while it is on, doing what the shell does and showing the app's icon as well; the leap it
+  shows with the bar out of view is `extension/splash.js`.
 - The Pond window is part of the page, but no real mouse event ever reaches it, so
   `scripts/bridge.js` stands in: it finds what is under the forwarded pointer, marks it hovered,
   clicks buttons and drags the slider. The page tells the extension where the window is, and the

@@ -4,6 +4,10 @@
 //
 //   pinned and running apps | Pond
 //
+// A button lights up under the pointer. An open app has a dot under it; for the app in front the dot
+// is drawn out into a line and light comes up from the foot of its button. The fish button has that
+// light while the Pond window is open. Every one of these changes is eased.
+//
 // The apps can be dragged into another order: pinned ones among the pinned, the rest among the rest.
 // The settings can switch that off.
 //
@@ -13,8 +17,8 @@
 //
 // Two more things show it, each of which the settings can switch off. It is up while the shell's
 // Alt+Tab or Super+Tab switcher is. And when Super and a number starts a pinned app, that app's icon
-// says the keys were taken: it hops on the bar, or with the bar out of view comes up from the foot of
-// the screen for a moment.
+// says the keys were taken: it hops on the bar, or with the bar out of view leaps out of the foot of
+// the screen and falls back in (splash.js).
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -30,6 +34,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {AppMenu} from './appmenu.js';
+import {splash} from './splash.js';
 
 // The bar is 55 px tall and floats 8 px above the foot of the screen.
 export const BAR_TOP = 63;
@@ -46,9 +51,11 @@ const SHORTCUTS = 9;
 const HOP = 10;               // how far an app's button hops on the bar when a shortcut starts the app
 const HOP_UP_MS = 120;
 const HOP_DOWN_MS = 420;
-const POP_RISE_MS = 240;      // the same app's icon coming up on its own, with the bar out of view,
-const POP_STAY_MS = 520;      // staying,
-const POP_SINK_MS = 200;      // and going back down
+const STATE_MS = 220;         // how long a button takes to change its look
+const PRESS_MS = 120;
+const PRESSED = 0.92;         // how small a button gets while it is held down
+// The line under an app: how wide and how solid it is while the app is closed, open, and in front.
+const LINES = {closed: [0, 0], open: [4, 204], front: [18, 255]};
 const WINDOW_TYPES = [Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG, Meta.WindowType.UTILITY];
 
 export class Taskbar {
@@ -85,7 +92,7 @@ export class Taskbar {
 
         this._appBox = new St.BoxLayout({style_class: 'koi-apps'});
         this._bar.add_child(this._appBox);
-        this._pondButton = this._button(this._glyph('pond'), 'Pond', which => {
+        [this._pondButton, this._pondGlow] = this._button(this._glyph('pond'), 'Pond', which => {
             const [x] = this._pondButton.get_transformed_position();
             if (which === 3)
                 this._pond.openSettings();
@@ -111,7 +118,13 @@ export class Taskbar {
             }, this);
         Main.overview.dash.connectObject('notify::visible', () => this._hideDash(), this);
         Main.layoutManager.connectObject('monitors-changed', () => this._place(), this);
-        this._theme.connectObject('notify::scale-factor', () => this._place(), this);
+        this._theme.connectObject('notify::scale-factor', () => {
+            this._place();
+            // The lines under the apps are sized by hand.
+            for (const item of this._apps.values())
+                item.state = null;
+            this._syncFocus();
+        }, this);
 
         // The shell's shortcuts for the pinned apps come through here, so that one that starts an app
         // can be shown.
@@ -166,12 +179,9 @@ export class Taskbar {
         this._strip.destroy();
     }
 
-    // The fish button stays lit while the Pond window is open.
+    // The fish button has light at its foot while the Pond window is open.
     setPondOpen(open) {
-        if (open)
-            this._pondButton.add_style_pseudo_class('checked');
-        else
-            this._pondButton.remove_style_pseudo_class('checked');
+        this._pondGlow.ease({opacity: open ? 255 : 0, duration: STATE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
     }
 
     // The overview's own dash would sit right on top of the bar, and the bar already does its job. The
@@ -197,14 +207,30 @@ export class Taskbar {
     }
 
     _glyph(name) {
-        return new St.Icon({gicon: Gio.icon_new_for_string(`${this._path}/icons/bar-${name}.svg`), icon_size: 20});
+        return new St.Icon({
+            gicon: Gio.icon_new_for_string(`${this._path}/icons/bar-${name}.svg`), icon_size: 20,
+            x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER, x_expand: true, y_expand: true,
+        });
     }
 
-    // `tip` is the name shown above the button while the pointer rests on it.
+    // A button with `child` on it, and behind that the light that can come up from its foot, which is
+    // given back with the button. `tip` is the name shown above the button while the pointer rests on
+    // it. The button gets a little smaller while it is held down.
     _button(child, tip, onClick) {
+        const glow = new St.Widget({
+            style_class: 'koi-glow', opacity: 0, x_expand: true, y_expand: true, y_align: Clutter.ActorAlign.END,
+        });
+        const face = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true, y_expand: true});
+        face.add_child(glow);
+        face.add_child(child);
         const button = new St.Button({
-            style_class: 'koi-task', child, can_focus: true, track_hover: true, accessible_name: tip,
+            style_class: 'koi-task', child: face, can_focus: true, track_hover: true, accessible_name: tip,
             button_mask: St.ButtonMask.ONE | St.ButtonMask.TWO | St.ButtonMask.THREE,
+        });
+        button.set_pivot_point(0.5, 0.5);
+        button.connect('notify::pressed', () => {
+            const size = button.pressed ? PRESSED : 1;
+            button.ease({scale_x: size, scale_y: size, duration: PRESS_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
         });
         button.connect('clicked', (_button, which) => {
             this._hideTip();
@@ -221,7 +247,7 @@ export class Taskbar {
                 return GLib.SOURCE_REMOVE;
             });
         });
-        return button;
+        return [button, glow];
     }
 
     _showTip(button, text) {
@@ -381,14 +407,22 @@ export class Taskbar {
         this._syncFocus();
     }
 
+    // Which apps are closed, open, and in front. One that has changed is shown changing, except the
+    // first time, when it is simply so.
     _syncFocus() {
         const focused = Main.overview.visible ? null : this._tracker.focus_app;
-        for (const {app, button, dot} of this._apps.values()) {
-            dot.visible = app.state !== Shell.AppState.STOPPED;
-            if (app === focused)
-                button.add_style_pseudo_class('checked');
-            else
-                button.remove_style_pseudo_class('checked');
+        const scale = this._theme.scale_factor, quad = Clutter.AnimationMode.EASE_OUT_QUAD;
+        for (const item of this._apps.values()) {
+            const state = item.app.state === Shell.AppState.STOPPED ? 'closed' : item.app === focused ? 'front' : 'open';
+            if (state === item.state)
+                continue;
+            const duration = item.state ? STATE_MS : 0, [width, opacity] = LINES[state];
+            // The line goes a touch too far as it grows and comes back.
+            const grows = width * scale > item.dot.width;
+            item.state = state;
+            item.dot.ease({width: width * scale, duration, mode: grows ? Clutter.AnimationMode.EASE_OUT_BACK : quad});
+            item.dot.ease({opacity, duration, mode: quad});
+            item.glow.ease({opacity: state === 'front' ? 255 : 0, duration, mode: quad});
         }
     }
 
@@ -397,13 +431,14 @@ export class Taskbar {
         const icon = this._pond.picture(app, 24);
         icon.set({x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER, x_expand: true, y_expand: true});
         const dot = new St.Widget({
-            style_class: 'koi-dot',
+            style_class: 'koi-dot', width: 0, opacity: 0,
             x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.END, x_expand: true, y_expand: true,
         });
         face.add_child(icon);
         face.add_child(dot);
-        const item = {app, dot, menu: null};
-        item.button = this._button(face, app.get_name(), which => {
+        // `state` is how the app is shown: 'closed', 'open' or 'front' (_syncFocus).
+        const item = {app, dot, menu: null, state: null};
+        [item.button, item.glow] = this._button(face, app.get_name(), which => {
             if (which === 1)
                 this._activate(app);
             else if (which === 2)
@@ -553,7 +588,7 @@ export class Taskbar {
     }
 
     // The app's button hops on the bar. With the bar out of view, a piece of bar with only that app
-    // on it comes up from the foot of the screen, right where the app is on the bar, and goes again.
+    // on it leaps out of the foot of the screen, right where the app is on the bar, and falls back in.
     _pop(app) {
         const button = this._apps.get(app.get_id())?.button, monitor = Main.layoutManager.primaryMonitor;
         if (!button || !monitor)
@@ -569,26 +604,12 @@ export class Taskbar {
         this._popped?.destroy();
         const icon = this._pond.picture(app, 24);
         icon.set({x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
-        const face = new St.Bin({style_class: 'koi-task', child: icon});
-        face.add_style_pseudo_class('checked');
-        const piece = this._popped = new St.Bin({style_class: 'koi-bar koi-pop', child: face});
-        piece.connect('destroy', () => {
-            if (this._popped === piece)
+        const piece = new St.Bin({style_class: 'koi-bar koi-pop', child: new St.Bin({style_class: 'koi-task koi-lit', child: icon})});
+        const leap = this._popped = splash(piece, this._middleOf(button, monitor), monitor.y + monitor.height,
+            BAR_FOOT, scale, `${this._path}/icons/splash-ring.svg`);
+        leap.connect('destroy', () => {
+            if (this._popped === leap)
                 this._popped = null;
-        });
-        Main.uiGroup.add_child(piece);
-        const [, width] = piece.get_preferred_width(-1);
-        const [, height] = piece.get_preferred_height(-1);
-        const below = height + BAR_FOOT * scale;
-        piece.set_position(Math.round(this._middleOf(button, monitor) - width / 2), monitor.y + monitor.height - below);
-        piece.translation_y = below;
-        piece.ease({
-            translation_y: 0, duration: POP_RISE_MS, mode: Clutter.AnimationMode.EASE_OUT_BACK,
-            onComplete: () => piece.ease({
-                translation_y: below, opacity: 0,
-                delay: POP_STAY_MS, duration: POP_SINK_MS, mode: Clutter.AnimationMode.EASE_IN_QUAD,
-                onComplete: () => piece.destroy(),
-            }),
         });
     }
 
