@@ -6,7 +6,8 @@
 //   Menus     how solid the pond's menus are, shown on a sample menu, and whether the desktop's own
 //             right-click menus take the pond's look
 //   Power     whether it runs on battery, plugged in, and in each of the system's power modes
-//   Taskbar   the pond's taskbar, when it hides, and dragging its apps into another order
+//   Taskbar   the pond's taskbar, when it hides and what brings it up, and dragging its apps into
+//             another order
 //
 // Everything is kept in the extension's settings, which the extension and the renderer both watch, so
 // a change here shows on the desktop straight away.
@@ -244,6 +245,13 @@ export default class KoiPondPreferences extends ExtensionPreferences {
         settings.bind('taskbar', reorder, 'sensitive', Gio.SettingsBindFlags.GET);
         group(taskbar, '', 'A hidden taskbar comes back while the pointer rests on the bottom edge of the screen. Set to hide under windows, it goes only where a window reaches into its place.',
             [flip('taskbar', 'Pond taskbar', 'In place of the dock, with your pinned and running apps'), hide, reorder]);
+        const keys = [
+            flip('taskbar-with-switcher', 'Show while switching windows', 'A hidden taskbar comes up with the Alt+Tab and Super+Tab switcher'),
+            flip('taskbar-launch-pop', 'Show the app a shortcut starts',
+                'When Super and a number starts a pinned app, its icon hops on the taskbar, or rises from the bottom of the screen while the taskbar is hidden'),
+        ];
+        keys.forEach(row => settings.bind('taskbar', row, 'sensitive', Gio.SettingsBindFlags.GET));
+        group(taskbar, 'Keyboard', '', keys);
         window.add(taskbar);
 
         window.connect('close-request', () => {

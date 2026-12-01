@@ -41,6 +41,12 @@
     background-color: #a1edca;
 }
 
+/* A piece of the bar with one app on it, up on its own for a moment (taskbar.js). The bar's wide
+   shadow would show its corners around something this small. */
+.koi-pop {
+    box-shadow: 0 4px 14px rgba(3, 27, 26, 0.5);
+}
+
 .koi-tip {
     padding: 5px 11px;
     border: 1px solid rgba(164, 232, 203, 0.33);

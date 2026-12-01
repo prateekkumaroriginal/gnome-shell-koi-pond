@@ -94,6 +94,16 @@
       <summary>Drag apps to reorder them</summary>
       <description>Whether the apps on the taskbar can be dragged into another order.</description>
     </key>
+    <key name="taskbar-with-switcher" type="b">
+      <default>true</default>
+      <summary>Show the taskbar while switching windows</summary>
+      <description>Whether a hidden taskbar comes up for as long as the Alt+Tab or Super+Tab switcher is showing.</description>
+    </key>
+    <key name="taskbar-launch-pop" type="b">
+      <default>true</default>
+      <summary>Show the icon of an app that a shortcut starts</summary>
+      <description>Whether the icon of a pinned app shows for a moment when Super and a number starts that app: it hops on the taskbar, or comes up from the foot of the screen while the taskbar is hidden.</description>
+    </key>
     <key name="desktop-selection" type="b">
       <default>true</default>
       <summary>Selection rectangle on the desktop</summary>

@@ -10,6 +10,11 @@
 // It stays in view over bare desktop and in the overview. Where a window reaches into its place it
 // slides away, and comes back while the pointer rests on the bottom edge of the screen. It can also be
 // set to hide always, or never: then it keeps a strip of the screen to itself, like a dock.
+//
+// Two more things show it, each of which the settings can switch off. It is up while the shell's
+// Alt+Tab or Super+Tab switcher is. And when Super and a number starts a pinned app, that app's icon
+// says the keys were taken: it hops on the bar, or with the bar out of view comes up from the foot of
+// the screen for a moment.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -19,6 +24,7 @@ import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import * as AltTab from 'resource:///org/gnome/shell/ui/altTab.js';
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -27,6 +33,7 @@ import {AppMenu} from './appmenu.js';
 
 // The bar is 55 px tall and floats 8 px above the foot of the screen.
 export const BAR_TOP = 63;
+const BAR_FOOT = 8;
 const STRIP_HEIGHT = 70;
 const TIP_DELAY_MS = 450;
 const REVEAL_DELAY_MS = 90;   // how long the pointer rests on the bottom edge before the bar comes up
@@ -34,6 +41,14 @@ const HIDE_DELAY_MS = 350;    // how long after the pointer leaves it before it 
 const SLIDE_MS = 180;
 const DRAG_THRESHOLD = 8;     // how far a pressed app has to move before it counts as a drag
 const SHIFT_MS = 140;         // how long an app takes to slide into a slot
+const SHORTCUT = 'switch-to-application-';   // the shell's shortcuts for the pinned apps: Super and 1 to 9
+const SHORTCUTS = 9;
+const HOP = 10;               // how far an app's button hops on the bar when a shortcut starts the app
+const HOP_UP_MS = 120;
+const HOP_DOWN_MS = 420;
+const POP_RISE_MS = 240;      // the same app's icon coming up on its own, with the bar out of view,
+const POP_STAY_MS = 520;      // staying,
+const POP_SINK_MS = 200;      // and going back down
 const WINDOW_TYPES = [Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG, Meta.WindowType.UTILITY];
 
 export class Taskbar {
@@ -98,6 +113,12 @@ export class Taskbar {
         Main.layoutManager.connectObject('monitors-changed', () => this._place(), this);
         this._theme.connectObject('notify::scale-factor', () => this._place(), this);
 
+        // The shell's shortcuts for the pinned apps come through here, so that one that starts an app
+        // can be shown.
+        for (let number = 1; number <= SHORTCUTS; number++)
+            Meta.keybindings_set_custom_handler(`${SHORTCUT}${number}`, (...args) => this._onShortcut(args.at(-1)));
+        Main.uiGroup.connectObject('child-added', (_group, actor) => this._onSwitcher(actor), this);
+
         // Anything that can put a window over the bar's place, or take one away.
         const check = () => this._queueCheck();
         global.display.connectObject('restacked', check, 'grab-op-end', check, this);
@@ -118,8 +139,12 @@ export class Taskbar {
 
     destroy() {
         for (const object of [this._favorites, this._appSystem, this._tracker, Main.overview, Main.overview.dash,
-            Main.layoutManager, this._theme, global.display, global.window_manager])
-            object.disconnectObject(this);
+            Main.layoutManager, Main.uiGroup, this._theme, global.display, global.window_manager, this._switcher])
+            object?.disconnectObject(this);
+        // The shortcuts go back to the shell's own handling.
+        for (let number = 1; number <= SHORTCUTS; number++)
+            Meta.keybindings_set_custom_handler(`${SHORTCUT}${number}`, null);
+        this._popped?.destroy();
         for (const id of ['_checkId', '_revealId', '_hideId']) {
             if (this[id])
                 GLib.Source.remove(this[id]);
@@ -283,7 +308,7 @@ export class Taskbar {
     }
 
     _syncShown() {
-        const shown = !this._covered || this._hot || Main.overview.visible;
+        const shown = !this._covered || this._hot || this._switching || Main.overview.visible;
         if (shown === this._shown)
             return;
         this._shown = shown;
@@ -300,6 +325,25 @@ export class Taskbar {
                 onComplete: () => bar.hide(),
             });
         }
+    }
+
+    // Alt+Tab and Super+Tab: the bar is up while the shell's switcher shows. The switcher holds back
+    // for a moment before it does, so a quick tap of the keys brings up neither.
+    _onSwitcher(popup) {
+        if (!(popup instanceof AltTab.AppSwitcherPopup) && !(popup instanceof AltTab.WindowSwitcherPopup))
+            return;
+        const sync = showing => {
+            this._switching = showing && this._settings.get_boolean('taskbar-with-switcher');
+            this._syncShown();
+        };
+        this._switcher?.disconnectObject(this);
+        this._switcher = popup;
+        popup.connectObject(
+            'notify::opacity', () => sync(popup.opacity === 255),
+            'destroy', () => {
+                this._switcher = null;
+                sync(false);
+            }, this);
     }
 
     // ---- Apps ----
@@ -443,7 +487,7 @@ export class Taskbar {
             const step = Math.sign(index - drag.index);
             const other = this._appBox.get_child_at_index(drag.index + step);
             this._appBox.set_child_at_index(button, drag.index + step);
-            other.remove_all_transitions();
+            other.remove_transition('translation-x');
             other.translation_x += step * drag.slot;
             other.ease({translation_x: 0, duration: SHIFT_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
             drag.index += step;
@@ -491,6 +535,76 @@ export class Taskbar {
         else
             windows[0].minimize();
         Main.overview.hide();
+    }
+
+    // Super and a number: what the shell does with it, start the pinned app of that number or bring it
+    // forward. An app takes a while to show once started, so its icon says at once that the keys were
+    // taken.
+    _onShortcut(binding) {
+        const number = Number(binding.get_name().slice(SHORTCUT.length));
+        const app = Main.sessionMode.hasOverview ? this._favorites.getFavorites()[number - 1] : null;
+        if (!app)
+            return;
+        const starts = app.state === Shell.AppState.STOPPED;
+        Main.overview.hide();
+        app.activate();
+        if (starts && this._settings.get_boolean('taskbar-launch-pop'))
+            this._pop(app);
+    }
+
+    // The app's button hops on the bar. With the bar out of view, a piece of bar with only that app
+    // on it comes up from the foot of the screen, right where the app is on the bar, and goes again.
+    _pop(app) {
+        const button = this._apps.get(app.get_id())?.button, monitor = Main.layoutManager.primaryMonitor;
+        if (!button || !monitor)
+            return;
+        const scale = this._theme.scale_factor;
+        if (this._shown && this._strip.visible) {
+            button.ease({
+                translation_y: -HOP * scale, duration: HOP_UP_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onComplete: () => button.ease({translation_y: 0, duration: HOP_DOWN_MS, mode: Clutter.AnimationMode.EASE_OUT_BOUNCE}),
+            });
+            return;
+        }
+        this._popped?.destroy();
+        const icon = this._pond.picture(app, 24);
+        icon.set({x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
+        const face = new St.Bin({style_class: 'koi-task', child: icon});
+        face.add_style_pseudo_class('checked');
+        const piece = this._popped = new St.Bin({style_class: 'koi-bar koi-pop', child: face});
+        piece.connect('destroy', () => {
+            if (this._popped === piece)
+                this._popped = null;
+        });
+        Main.uiGroup.add_child(piece);
+        const [, width] = piece.get_preferred_width(-1);
+        const [, height] = piece.get_preferred_height(-1);
+        const below = height + BAR_FOOT * scale;
+        piece.set_position(Math.round(this._middleOf(button, monitor) - width / 2), monitor.y + monitor.height - below);
+        piece.translation_y = below;
+        piece.ease({
+            translation_y: 0, duration: POP_RISE_MS, mode: Clutter.AnimationMode.EASE_OUT_BACK,
+            onComplete: () => piece.ease({
+                translation_y: below, opacity: 0,
+                delay: POP_STAY_MS, duration: POP_SINK_MS, mode: Clutter.AnimationMode.EASE_IN_QUAD,
+                onComplete: () => piece.destroy(),
+            }),
+        });
+    }
+
+    // Where across the screen the middle of an app's button is. Worked out from the sizes, because a
+    // bar that is out of view is not laid out.
+    _middleOf(button, monitor) {
+        const bar = this._bar.get_theme_node(), gap = this._appBox.get_theme_node().get_length('spacing');
+        let x = monitor.x + Math.floor((monitor.width - this._bar.get_preferred_width(-1)[1]) / 2) +
+            bar.get_border_width(St.Side.LEFT) + bar.get_padding(St.Side.LEFT);
+        for (const other of this._appBox.get_children()) {
+            const [, width] = other.get_preferred_width(-1);
+            if (other === button)
+                return x + width / 2;
+            x += width + gap;
+        }
+        return monitor.x + monitor.width / 2;
     }
 
     _openNew(app) {
