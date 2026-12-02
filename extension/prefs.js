@@ -247,8 +247,8 @@ export default class KoiPondPreferences extends ExtensionPreferences {
             [flip('taskbar', 'Pond taskbar', 'In place of the dock, with your pinned and running apps'), hide, reorder]);
         const keys = [
             flip('taskbar-with-switcher', 'Show while switching windows', 'A hidden taskbar comes up with the Alt+Tab and Super+Tab switcher'),
-            flip('taskbar-launch-pop', 'Show the app a shortcut starts',
-                'When Super and a number starts a pinned app, its icon hops on the taskbar, or rises from the bottom of the screen while the taskbar is hidden'),
+            flip('taskbar-launch-leap', 'Launch leap',
+                'When Super and a number starts a pinned app, its icon leaps out of the bottom of the screen. With the taskbar in view, its button hops instead'),
         ];
         keys.forEach(row => settings.bind('taskbar', row, 'sensitive', Gio.SettingsBindFlags.GET));
         group(taskbar, 'Keyboard', '', keys);

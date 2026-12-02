@@ -55,13 +55,13 @@
     background-color: #a1edca;
 }
 
-/* A piece of the bar with one app on it, leaping out of the foot of the screen (splash.js). The
+/* A piece of the bar with one app on it, leaping out of the foot of the screen (leap.js). The
    bar's wide shadow would show its corners around something this small. */
-.koi-pop {
+.koi-leap {
     box-shadow: 0 4px 14px rgba(3, 27, 26, 0.5);
 }
 
-/* A drop of water flung up by that leap. */
+/* A drop of water flung up where that leap lands. */
 .koi-drop {
     width: 5px;
     height: 5px;

@@ -99,10 +99,10 @@
       <summary>Show the taskbar while switching windows</summary>
       <description>Whether a hidden taskbar comes up for as long as the Alt+Tab or Super+Tab switcher is showing.</description>
     </key>
-    <key name="taskbar-launch-pop" type="b">
+    <key name="taskbar-launch-leap" type="b">
       <default>true</default>
-      <summary>Show the icon of an app that a shortcut starts</summary>
-      <description>Whether the icon of a pinned app shows for a moment when Super and a number starts that app: it hops on the taskbar, or comes up from the foot of the screen while the taskbar is hidden.</description>
+      <summary>Launch leap</summary>
+      <description>Whether the icon of a pinned app shows for a moment when Super and a number starts that app: it leaps out of the foot of the screen and falls back in, or, with the taskbar in view, its button hops there.</description>
     </key>
     <key name="desktop-selection" type="b">
       <default>true</default>

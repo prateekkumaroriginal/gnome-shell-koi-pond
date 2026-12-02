@@ -18,7 +18,7 @@
 // Two more things show it, each of which the settings can switch off. It is up while the shell's
 // Alt+Tab or Super+Tab switcher is. And when Super and a number starts a pinned app, that app's icon
 // says the keys were taken: it hops on the bar, or with the bar out of view leaps out of the foot of
-// the screen and falls back in (splash.js).
+// the screen and falls back in, the launch leap (leap.js).
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -34,7 +34,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {AppMenu} from './appmenu.js';
-import {splash} from './splash.js';
+import {leap} from './leap.js';
 
 // The bar is 55 px tall and floats 8 px above the foot of the screen.
 export const BAR_TOP = 63;
@@ -157,7 +157,7 @@ export class Taskbar {
         // The shortcuts go back to the shell's own handling.
         for (let number = 1; number <= SHORTCUTS; number++)
             Meta.keybindings_set_custom_handler(`${SHORTCUT}${number}`, null);
-        this._popped?.destroy();
+        this._leaping?.destroy();
         for (const id of ['_checkId', '_revealId', '_hideId']) {
             if (this[id])
                 GLib.Source.remove(this[id]);
@@ -583,13 +583,13 @@ export class Taskbar {
         const starts = app.state === Shell.AppState.STOPPED;
         Main.overview.hide();
         app.activate();
-        if (starts && this._settings.get_boolean('taskbar-launch-pop'))
-            this._pop(app);
+        if (starts && this._settings.get_boolean('taskbar-launch-leap'))
+            this._showStart(app);
     }
 
     // The app's button hops on the bar. With the bar out of view, a piece of bar with only that app
     // on it leaps out of the foot of the screen, right where the app is on the bar, and falls back in.
-    _pop(app) {
+    _showStart(app) {
         const button = this._apps.get(app.get_id())?.button, monitor = Main.layoutManager.primaryMonitor;
         if (!button || !monitor)
             return;
@@ -601,15 +601,15 @@ export class Taskbar {
             });
             return;
         }
-        this._popped?.destroy();
+        this._leaping?.destroy();
         const icon = this._pond.picture(app, 24);
         icon.set({x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
-        const piece = new St.Bin({style_class: 'koi-bar koi-pop', child: new St.Bin({style_class: 'koi-task koi-lit', child: icon})});
-        const leap = this._popped = splash(piece, this._middleOf(button, monitor), monitor.y + monitor.height,
+        const piece = new St.Bin({style_class: 'koi-bar koi-leap', child: new St.Bin({style_class: 'koi-task koi-lit', child: icon})});
+        const stage = this._leaping = leap(piece, this._middleOf(button, monitor), monitor.y + monitor.height,
             BAR_FOOT, scale, `${this._path}/icons/splash-ring.svg`);
-        leap.connect('destroy', () => {
-            if (this._popped === leap)
-                this._popped = null;
+        stage.connect('destroy', () => {
+            if (this._leaping === stage)
+                this._leaping = null;
         });
     }
 

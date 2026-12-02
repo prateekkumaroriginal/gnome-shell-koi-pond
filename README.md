@@ -21,9 +21,9 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
 - The taskbar stays in view over bare desktop and in the overview. Where a window reaches into its
   place it slides away; rest the pointer on the bottom edge of the screen to bring it back. It
   also comes up while the Alt+Tab or Super+Tab switcher is showing.
-- When Super and a number starts a pinned app, that app's icon says the keys were taken: its button
-  hops on the taskbar, or, while the taskbar is hidden, a piece of the bar with only that app leaps
-  out of the bottom of the screen and falls back in with a splash.
+- The launch leap: when Super and a number starts a pinned app, that app's icon says the keys were
+  taken. Its button hops on the taskbar, or, while the taskbar is hidden, a piece of the bar with
+  only that app leaps out of the bottom of the screen and falls back in with a splash.
 - The fish button opens the Pond window: appetite and pellets eaten, a time-of-day slider, **Follow
   my clock**, **Timelapse**, **Rain**, **Sound** and **Feed koi**. It shows above whatever apps are
   open.
@@ -63,8 +63,8 @@ right-click on the taskbar's fish button, from the Extensions app, or with
   of the time it is stopped and the normal wallpaper shows; the Quick Settings toggle says why.
 - **Taskbar**: the pond's taskbar on or off, and when it hides: under windows, always (until the
   pointer rests on the bottom edge), or never (windows then keep clear of it); whether its apps
-  can be dragged into another order; whether it shows while switching windows; and whether an
-  app's icon shows when a shortcut starts it.
+  can be dragged into another order; whether it shows while switching windows; and the launch
+  leap, an app's icon showing when a shortcut starts it.
 
 Built for GNOME 46 on Wayland (Ubuntu 24.04).
 
@@ -93,8 +93,8 @@ enabled after that, run `gnome-extensions enable koi-pond@prateekkumaroriginal.g
   `extension/stylesheet.css` after the taskbar on the pond's web page. It watches for windows that
   reach into its place, for the pointer resting on the bottom edge of the screen and for the
   shell's window switcher. The shell's shortcuts for the pinned apps (Super and 1 to 9) run through
-  it while it is on, doing what the shell does and showing the app's icon as well; the leap it
-  shows with the bar out of view is `extension/splash.js`.
+  it while it is on, doing what the shell does and showing the app's icon as well; the launch
+  leap it shows with the bar out of view is `extension/leap.js`.
 - The Pond window is part of the page, but no real mouse event ever reaches it, so
   `scripts/bridge.js` stands in: it finds what is under the forwarded pointer, marks it hovered,
   clicks buttons and drags the slider. The page tells the extension where the window is, and the
