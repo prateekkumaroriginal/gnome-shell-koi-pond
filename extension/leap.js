@@ -1,6 +1,6 @@
 // The launch leap: a leap out of the water at the foot of the screen, for when the taskbar is out of
-// view and has something to show (taskbar.js). A piece of the bar goes straight up from below the
-// edge and falls back in, drawn out by its speed. It leaves the water quietly; where it lands a ring
+// view and has something to show (taskbar.js). An app's icon goes straight up from below the edge
+// and falls back in, drawn out by its speed. It leaves the water quietly; where it lands a ring
 // spreads on the edge and drops are flung up.
 
 import Clutter from 'gi://Clutter';

@@ -22,8 +22,8 @@ desktop itself: five fish and a shoal of fry, water lilies, drifting petals and 
   place it slides away; rest the pointer on the bottom edge of the screen to bring it back. It
   also comes up while the Alt+Tab or Super+Tab switcher is showing.
 - The launch leap: when Super and a number starts a pinned app, that app's icon says the keys were
-  taken. Its button hops on the taskbar, or, while the taskbar is hidden, a piece of the bar with
-  only that app leaps out of the bottom of the screen and falls back in with a splash.
+  taken. Its button hops on the taskbar, or, while the taskbar is hidden, the icon alone leaps
+  out of the bottom of the screen and falls back in with a splash.
 - The fish button opens the Pond window: appetite and pellets eaten, a time-of-day slider, **Follow
   my clock**, **Timelapse**, **Rain**, **Sound** and **Feed koi**. It shows above whatever apps are
   open.

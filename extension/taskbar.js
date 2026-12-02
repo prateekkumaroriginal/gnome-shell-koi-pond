@@ -48,6 +48,7 @@ const DRAG_THRESHOLD = 8;     // how far a pressed app has to move before it cou
 const SHIFT_MS = 140;         // how long an app takes to slide into a slot
 const SHORTCUT = 'switch-to-application-';   // the shell's shortcuts for the pinned apps: Super and 1 to 9
 const SHORTCUTS = 9;
+const LEAP_ICON = 32;         // the size of the icon that leaps out of the foot of the screen
 const HOP = 10;               // how far an app's button hops on the bar when a shortcut starts the app
 const HOP_UP_MS = 120;
 const HOP_DOWN_MS = 420;
@@ -587,8 +588,8 @@ export class Taskbar {
             this._showStart(app);
     }
 
-    // The app's button hops on the bar. With the bar out of view, a piece of bar with only that app
-    // on it leaps out of the foot of the screen, right where the app is on the bar, and falls back in.
+    // The app's button hops on the bar. With the bar out of view, the app's icon alone leaps out of
+    // the foot of the screen, right where the app is on the bar, and falls back in.
     _showStart(app) {
         const button = this._apps.get(app.get_id())?.button, monitor = Main.layoutManager.primaryMonitor;
         if (!button || !monitor)
@@ -602,10 +603,9 @@ export class Taskbar {
             return;
         }
         this._leaping?.destroy();
-        const icon = this._pond.picture(app, 24);
-        icon.set({x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
-        const piece = new St.Bin({style_class: 'koi-bar koi-leap', child: new St.Bin({style_class: 'koi-task koi-lit', child: icon})});
-        const stage = this._leaping = leap(piece, this._middleOf(button, monitor), monitor.y + monitor.height,
+        const icon = this._pond.picture(app, LEAP_ICON);
+        icon.add_style_class_name('koi-leap');
+        const stage = this._leaping = leap(icon, this._middleOf(button, monitor), monitor.y + monitor.height,
             BAR_FOOT, scale, `${this._path}/icons/splash-ring.svg`);
         stage.connect('destroy', () => {
             if (this._leaping === stage)
